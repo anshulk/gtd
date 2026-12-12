@@ -174,7 +174,7 @@ const MainAppContent: React.FC = () => {
             <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500 inline-block shrink-0 animate-pulse" />
             <span>by</span>
             <a
-              href="https://github.com/anshulk/gtdapp"
+              href="https://github.com/anshulk/gtd"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => trackButtonClick('footer_github_link', 'footer')}

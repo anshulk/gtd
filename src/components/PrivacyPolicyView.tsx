@@ -841,13 +841,13 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                 </div>
                 <div className="text-sm font-semibold text-white">GitHub Repository</div>
                 <a 
-                  href="https://github.com/anshulk/gtdapp" 
+                  href="https://github.com/anshulk/gtd" 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="text-xs text-[#C5A47E] hover:underline flex items-center gap-1.5 mt-1"
                 >
                   <Globe className="w-3.5 h-3.5" />
-                  <span>github.com/anshulk/gtdapp</span>
+                  <span>github.com/anshulk/gtd</span>
                 </a>
               </div>
             </div>
