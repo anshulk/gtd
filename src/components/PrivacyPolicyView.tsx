@@ -409,28 +409,14 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               <div className="bg-[#171717] border border-[#2E2E2E] p-3 rounded-lg">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-xs font-mono font-bold text-emerald-400">
-                    https://www.googleapis.com/auth/spreadsheets
-                  </span>
-                  <span className="text-[10px] bg-emerald-950 border border-emerald-800 text-emerald-300 px-1.5 py-0.2 rounded font-mono">
-                    Google Sheets API v4
-                  </span>
-                </div>
-                <p className="text-xs text-gray-300">
-                  <strong>Purpose:</strong> Allows the app to read, create, and update spreadsheet rows containing your GTD Actions, Projects, Horizons, and Weekly Reviews inside your chosen Google Sheet document.
-                </p>
-              </div>
-
-              <div className="bg-[#171717] border border-[#2E2E2E] p-3 rounded-lg">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-mono font-bold text-emerald-400">
                     https://www.googleapis.com/auth/drive.file
                   </span>
                   <span className="text-[10px] bg-emerald-950 border border-emerald-800 text-emerald-300 px-1.5 py-0.2 rounded font-mono">
-                    Google Drive API v3
+                    Google Drive &amp; Sheets (Per-File)
                   </span>
                 </div>
                 <p className="text-xs text-gray-300">
-                  <strong>Purpose:</strong> Restricted to <em>only</em> files created by or explicitly opened with the GTD App. The app <strong>cannot</strong> read or inspect any other documents, photos, or files in your Google Drive.
+                  <strong>Purpose:</strong> Restricted strictly to <em>only</em> GTD spreadsheets created by or explicitly selected by you via Google Picker. Used via Google Sheets API v4 and Drive API v3 to sync your GTD Actions, Projects, Horizons, and Weekly Reviews. The app <strong>cannot</strong> read, list, or access any other spreadsheets or files in your Google Drive.
                 </p>
               </div>
 

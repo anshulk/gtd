@@ -269,8 +269,7 @@
         GTD App provides an optional cloud sync feature connecting directly to your personal Google account via Google Identity Services (GIS). We request only the minimal necessary OAuth scopes:
       </p>
       <ul>
-        <li><code>https://www.googleapis.com/auth/spreadsheets</code> — Reads, creates, and updates rows for your GTD data in your designated Google Sheet.</li>
-        <li><code>https://www.googleapis.com/auth/drive.file</code> — Strictly limited to files created by or explicitly opened with GTD App. The app cannot view or inspect other documents in your Drive.</li>
+        <li><code>https://www.googleapis.com/auth/drive.file</code> — Strictly limited to GTD spreadsheets created by or explicitly selected by you via Google Picker (used with Google Sheets API v4 &amp; Drive API v3). The app cannot view, list, or inspect any other spreadsheets or files in your Drive.</li>
         <li><code>https://www.googleapis.com/auth/userinfo.profile</code> & <code>userinfo.email</code> — Displays your account identity in the header and partitions storage cleanly.</li>
       </ul>
     </section>

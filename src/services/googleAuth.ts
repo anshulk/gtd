@@ -56,8 +56,9 @@ const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 export const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID || firebaseConfig.oAuthClientId || '';
 
+export const GOOGLE_APP_ID = firebaseConfig.messagingSenderId || '';
+
 export const OAUTH_SCOPES = [
-  'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/userinfo.profile',
   'https://www.googleapis.com/auth/userinfo.email',

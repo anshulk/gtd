@@ -119,19 +119,32 @@ export class GoogleApiAuthError extends Error {
 async function checkApiResponse(res: Response, actionContext: string) {
   if (res.ok) return;
   let serverMessage = '';
+  let errorReason = '';
   try {
     const errorJson = await res.json();
     serverMessage = errorJson.error?.message || '';
+    errorReason = errorJson.error?.errors?.[0]?.reason || '';
   } catch {}
 
   const lowerMsg = serverMessage.toLowerCase();
+  const isApiDisabled =
+    errorReason === 'accessNotConfigured' ||
+    lowerMsg.includes('has not been used in project') ||
+    lowerMsg.includes('it is disabled');
+
+  if (isApiDisabled) {
+    throw new Error(serverMessage || `Required Google API is not enabled in Google Cloud Console (${actionContext}).`);
+  }
+
   if (
     res.status === 401 ||
-    res.status === 403 ||
+    errorReason === 'authError' ||
+    errorReason === 'insufficientPermissions' ||
     lowerMsg.includes('invalid authentication credentials') ||
     lowerMsg.includes('unauthenticated') ||
     lowerMsg.includes('invalid_token') ||
-    lowerMsg.includes('auth error')
+    lowerMsg.includes('auth error') ||
+    lowerMsg.includes('insufficient authentication scopes')
   ) {
     throw new GoogleApiAuthError(
       serverMessage || 'Google authentication session expired or credentials are invalid. Please re-authenticate.',

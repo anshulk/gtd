@@ -23,6 +23,8 @@ import {
 import { useGTD } from '../context/GTDContext';
 import { DriveSpreadsheetItem } from '../types/gtd';
 import { trackButtonClick, trackFilterChange } from '../services/analytics';
+import { openSpreadsheetPicker } from '../services/googlePicker';
+import { GOOGLE_APP_ID } from '../services/googleAuth';
 
 interface GoogleAuthModalProps {
   isOpen: boolean;
@@ -63,6 +65,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
   const [connectUrlOrId, setConnectUrlOrId] = useState('');
   const [sheetSearchQuery, setSheetSearchQuery] = useState('');
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+  const [pickerError, setPickerError] = useState<string | null>(null);
   const [isProcessingAction, setIsProcessingAction] = useState(false);
 
   // Load sheets from Drive when modal opens if user is signed in
@@ -124,6 +127,26 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
       setActiveTab('status');
     } catch (e: any) {
       console.error(e);
+    } finally {
+      setIsProcessingAction(false);
+    }
+  };
+
+  const handlePickFromDrive = async () => {
+    if (!user?.accessToken) return;
+    trackButtonClick('google_picker_open_click', 'google_auth_modal');
+    setPickerError(null);
+    setIsProcessingAction(true);
+    try {
+      const picked = await openSpreadsheetPicker(user.accessToken, GOOGLE_APP_ID);
+      if (picked) {
+        await switchSpreadsheet(picked.id, picked.name);
+        showSuccess(`Connected "${picked.name}" via Google Picker!`);
+        setActiveTab('status');
+      }
+    } catch (e: any) {
+      console.error('Google Picker error:', e);
+      setPickerError(e?.message || 'Unable to open Google Picker. Ensure Google Picker API is enabled in GCP.');
     } finally {
       setIsProcessingAction(false);
     }
@@ -238,12 +261,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
           )}
 
           {/* Sync / API Error Banner */}
-          {syncError && (
+          {(syncError || pickerError) && (
             <div className="p-3.5 bg-rose-950/40 border border-rose-800/60 rounded-xl text-xs text-rose-300 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <span className="font-semibold block text-rose-200">Google Sync Notice</span>
-                <p className="text-[11px] leading-relaxed">{syncError}</p>
+                <p className="text-[11px] leading-relaxed">{pickerError || syncError}</p>
               </div>
             </div>
           )}
@@ -458,19 +481,30 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
               {/* TAB 2: SHEET SELECTOR (DRIVE LIST) */}
               {activeTab === 'selector' && (
                 <div className="space-y-3.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                      <h3 className="text-sm font-bold text-white">Select a Google Sheet from Drive</h3>
-                      <p className="text-xs text-gray-400">Choose an existing spreadsheet in your Google Drive to connect.</p>
+                      <h3 className="text-sm font-bold text-white">Select a Google Sheet</h3>
+                      <p className="text-xs text-gray-400">Sheets created by or opened with this app appear below, or browse Drive via Picker.</p>
                     </div>
-                    <button
-                      onClick={() => refreshAvailableSheets()}
-                      disabled={isFetchingSheets}
-                      className="p-1.5 text-gray-400 hover:text-white hover:bg-[#1E1E1E] rounded-lg transition-colors cursor-pointer"
-                      title="Refresh sheet list"
-                    >
-                      <RefreshCw className={`w-4 h-4 ${isFetchingSheets ? 'animate-spin' : ''}`} />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handlePickFromDrive}
+                        disabled={isProcessingAction}
+                        className="px-3 py-1.5 bg-[#C5A47E] hover:bg-[#b8946e] text-black text-xs font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Browse Drive (Picker)</span>
+                      </button>
+                      <button
+                        onClick={() => refreshAvailableSheets()}
+                        disabled={isFetchingSheets}
+                        className="p-1.5 text-gray-400 hover:text-white hover:bg-[#1E1E1E] rounded-lg transition-colors cursor-pointer"
+                        title="Refresh sheet list"
+                      >
+                        <RefreshCw className={`w-4 h-4 ${isFetchingSheets ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Search filter */}
@@ -631,11 +665,22 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
               {/* TAB 4: CONNECT BY URL / ID */}
               {activeTab === 'connect' && (
                 <form onSubmit={handleConnectExisting} className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-white">Connect Existing Google Sheet</h3>
-                    <p className="text-xs text-gray-400 leading-relaxed mt-0.5">
-                      Paste a Google Sheet URL or ID from your Drive. The system will verify access and configure the GTD data tabs automatically.
-                    </p>
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Connect Existing Google Sheet</h3>
+                      <p className="text-xs text-gray-400 leading-relaxed mt-0.5">
+                        Use Google Picker to grant access to any existing Google Sheet, or paste a URL/ID of a sheet previously opened with this app.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handlePickFromDrive}
+                      disabled={isProcessingAction}
+                      className="px-3 py-1.5 bg-[#252525] hover:bg-[#C5A47E] hover:text-black text-gray-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shrink-0"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>Choose via Google Picker</span>
+                    </button>
                   </div>
 
                   <div className="space-y-1.5">

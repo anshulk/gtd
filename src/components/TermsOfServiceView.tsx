@@ -149,7 +149,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
             <h2 className="text-base sm:text-lg font-bold text-white font-serif">3. Google Workspace &amp; Sheets Sync</h2>
           </div>
           <ul className="list-disc list-inside space-y-2 text-xs sm:text-sm text-gray-300">
-            <li>Connecting your Google account grants permission only to read and update your GTD spreadsheets via Google Sheets API v4 and Google Drive API v3 (`drive.file` and `spreadsheets`).</li>
+            <li>Connecting your Google account grants per-file permission (`drive.file`) only to create, read, and update the specific GTD spreadsheets you create or select via Google Picker.</li>
             <li>Use of Google integrations is also governed by Google&apos;s Terms of Service and our Google API Limited Use commitments.</li>
             <li>
               You may revoke permissions anytime via your{' '}
