@@ -15,6 +15,7 @@ import { GoogleAuthModal } from './components/GoogleAuthModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
+import { TermsOfServiceView } from './components/TermsOfServiceView';
 import { 
   LayoutDashboard, 
   Layers, 
@@ -24,7 +25,8 @@ import {
   Plus,
   Heart,
   ExternalLink,
-  Shield
+  Shield,
+  FileText
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
@@ -86,6 +88,8 @@ const MainAppContent: React.FC = () => {
 
       if (hash === '#privacy' || tabParam === 'privacy' || pathname === '/privacy') {
         setActiveTab('privacy');
+      } else if (hash === '#terms' || tabParam === 'terms' || pathname === '/terms') {
+        setActiveTab('terms');
       }
     };
 
@@ -98,16 +102,21 @@ const MainAppContent: React.FC = () => {
     };
   }, [setActiveTab]);
 
-  // Sync hash and document title when activeTab is privacy
+  // Sync hash and document title when activeTab is privacy or terms
   useEffect(() => {
     if (activeTab === 'privacy') {
       document.title = 'Privacy Policy | Remix GTD App';
       if (window.location.hash !== '#privacy') {
         window.history.replaceState(null, '', '#privacy');
       }
+    } else if (activeTab === 'terms') {
+      document.title = 'Terms of Service | Remix GTD App';
+      if (window.location.hash !== '#terms') {
+        window.history.replaceState(null, '', '#terms');
+      }
     } else {
       document.title = 'GTD App';
-      if (window.location.hash === '#privacy') {
+      if (window.location.hash === '#privacy' || window.location.hash === '#terms') {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
     }
@@ -163,6 +172,12 @@ const MainAppContent: React.FC = () => {
           )}
           {activeTab === 'reviews' && <ReviewsView />}
           {activeTab === 'privacy' && <PrivacyPolicyView onBack={() => setActiveTab('dashboard')} />}
+          {activeTab === 'terms' && (
+            <TermsOfServiceView
+              onBack={() => setActiveTab('dashboard')}
+              onOpenPrivacy={() => setActiveTab('privacy')}
+            />
+          )}
         </div>
       </main>
 
@@ -209,6 +224,33 @@ const MainAppContent: React.FC = () => {
             title="Public Static Privacy Policy"
           >
             <span>Public Notice (HTML)</span>
+            <ExternalLink className="w-3 h-3 text-gray-500" />
+          </a>
+
+          <span className="text-[#333333] hidden sm:inline">•</span>
+
+          <button
+            onClick={() => {
+              trackButtonClick('footer_terms_of_service', 'footer');
+              setActiveTab('terms');
+            }}
+            className="text-gray-400 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer underline underline-offset-4 decoration-[#555555] hover:decoration-[#C5A47E]"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#C5A47E]" />
+            <span>Terms of Service</span>
+          </button>
+
+          <span className="text-[#333333] hidden sm:inline">•</span>
+
+          <a
+            href={`${import.meta.env.BASE_URL}terms.html`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => trackButtonClick('footer_public_terms_html', 'footer')}
+            className="text-gray-500 hover:text-gray-300 transition-colors inline-flex items-center gap-1 text-[11px]"
+            title="Public Static Terms of Service"
+          >
+            <span>Terms (HTML)</span>
             <ExternalLink className="w-3 h-3 text-gray-500" />
           </a>
         </div>

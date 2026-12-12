@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms of Service | Remix GTD App</title>
+  <meta name="description" content="Official Terms of Service for Remix GTD App, including Google Sheets integration, local-first data ownership, and acceptable use." />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0F0F0F;
+      --card-bg: #141414;
+      --border: #262626;
+      --gold: #C5A47E;
+      --gold-dark: #593E22;
+      --text: #D1D5DB;
+      --text-muted: #9CA3AF;
+      --text-white: #FFFFFF;
+      --accent-green: #10B981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      padding: 24px 16px 80px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: #171512;
+      border: 1px solid var(--gold-dark);
+      padding: 4px;
+    }
+    .brand-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-white);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #2A2318;
+      color: var(--gold);
+      border: 1px solid var(--gold-dark);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 28px;
+      color: var(--text-white);
+      margin-top: 4px;
+    }
+    .effective-date {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #1A1A1A;
+      color: var(--text-white);
+      transition: all 0.2s;
+    }
+    .btn:hover { background: #262626; border-color: #3F3F46; }
+    .btn-gold {
+      background: var(--gold);
+      color: #000;
+      border: none;
+    }
+    .btn-gold:hover { background: #B8946E; }
+    section {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+    }
+    section.highlight {
+      background: #14120F;
+      border-color: var(--gold-dark);
+    }
+    h2 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 19px;
+      color: var(--text-white);
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    p {
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+    ul {
+      padding-left: 20px;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+    li { margin-bottom: 8px; }
+    strong { color: var(--text-white); }
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      padding-top: 32px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    @media print {
+      body { background: #FFF; color: #000; }
+      section { background: #FFF; border-color: #CCC; color: #000; break-inside: avoid; }
+      h1, h2, strong { color: #000; }
+      .btn, header a.btn { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <img src="./icon.svg" alt="GTD Icon" />
+        <div>
+          <span class="badge">Terms & Agreement</span>
+          <div class="brand-title">Remix GTD App — Terms of Service</div>
+          <div class="effective-date">Effective Date: October 2026 • Version 1.0</div>
+        </div>
+      </div>
+      <div>
+        <a href="./" class="btn btn-gold">Open GTD App</a>
+        <a href="./privacy.html" class="btn">Privacy Policy</a>
+        <button onclick="window.print()" class="btn">Print / PDF</button>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. Acceptance of Terms</h2>
+      <p>
+        By accessing or using <strong>Remix GTD App</strong> (&quot;the Service&quot;), you agree to be bound by these Terms of Service and our <a href="./privacy.html">Privacy Policy</a>. If you do not agree to these terms, please discontinue use of the Service.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Description of the Service</h2>
+      <p>
+        Remix GTD App is a client-side productivity web application designed around David Allen&apos;s <em>Getting Things Done (GTD)</em> methodology, enabling you to organize Horizons of Focus, projects, contextual next actions, and weekly reviews.
+      </p>
+      <p>
+        You may use the application entirely offline in Guest Mode using local browser storage, or optionally connect your personal Google account to synchronize your GTD records with a Google Sheet stored in your own Google Drive.
+      </p>
+    </section>
+
+    <section class="highlight">
+      <h2>3. User Data Ownership &amp; Backups</h2>
+      <p>
+        You retain <strong>100% ownership and control</strong> of all tasks, horizons, projects, notes, and spreadsheets you create or synchronize through the Service.
+      </p>
+      <ul>
+        <li>Because local data is stored in your browser and cloud data lives in your personal Google Drive, you are solely responsible for maintaining backups of your records (for example, via JSON/CSV export or Google Sheets version history).</li>
+        <li>You may disconnect Google synchronization or erase local browser data at any time.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Google Account &amp; Workspace Integration</h2>
+      <p>
+        If you choose to sign in with Google to use Google Sheets synchronization:
+      </p>
+      <ul>
+        <li>You authorize the Service to read and update only the GTD spreadsheets you create, select, or connect through Google Sheets API v4 and Google Drive API v3 (`drive.file` and `spreadsheets` scopes).</li>
+        <li>Your use of Google Workspace integrations is also subject to Google&apos;s Terms of Service.</li>
+        <li>You can revoke the app&apos;s access at any time from your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> page.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Acceptable Use</h2>
+      <p>
+        You agree not to misuse the Service, attempt to gain unauthorized access to third-party accounts or Google APIs, bypass rate limits, or use the application for unlawful purposes.
+      </p>
+    </section>
+
+    <section>
+      <h2>6. Open Source License &amp; Intellectual Property</h2>
+      <p>
+        The Remix GTD App source code is provided as open-source software at <a href="https://github.com/anshulk/gtd" target="_blank" rel="noopener noreferrer">https://github.com/anshulk/gtd</a>.
+      </p>
+      <p>
+        Getting Things Done&reg; and GTD&reg; are registered trademarks of the David Allen Company. Remix GTD App is an independent productivity tool and is not officially affiliated with, sponsored by, or endorsed by the David Allen Company.
+      </p>
+    </section>
+
+    <section>
+      <h2>7. Disclaimer of Warranties &amp; Limitation of Liability</h2>
+      <p>
+        The Service is provided on an <strong>&quot;AS IS&quot; and &quot;AS AVAILABLE&quot;</strong> basis without warranties of any kind, whether express or implied, including implied warranties of merchantability, fitness for a particular purpose, or non-infringement.
+      </p>
+      <p>
+        To the maximum extent permitted by applicable law, the developer and contributors shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of data, profits, or productivity resulting from your use of or inability to use the Service.
+      </p>
+    </section>
+
+    <section>
+      <h2>8. Changes to These Terms</h2>
+      <p>
+        We may update these Terms of Service from time to time. Updated terms take effect when posted on this page with a revised effective date.
+      </p>
+    </section>
+
+    <section>
+      <h2>9. Contact Information</h2>
+      <p>
+        If you have questions regarding these Terms of Service, please contact:
+      </p>
+      <p>
+        <strong>Developer:</strong> Anshul Kushwaha<br />
+        <strong>Email:</strong> <a href="mailto:anshulkushwaha1@gmail.com">anshulkushwaha1@gmail.com</a><br />
+        <strong>GitHub Repository:</strong> <a href="https://github.com/anshulk/gtd" target="_blank" rel="noopener noreferrer">https://github.com/anshulk/gtd</a>
+      </p>
+    </section>
+
+    <footer>
+      <p>&copy; 2026 Remix GTD App • <a href="./privacy.html">Privacy Policy</a> • <a href="./">Return to GTD App</a></p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -795,13 +795,25 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
                   <button
                     type="button"
                     onClick={() => {
+                      trackButtonClick('google_modal_terms_link', 'google_auth_modal');
+                      onClose();
+                      setGlobalTab('terms');
+                    }}
+                    className="text-[#C5A47E] underline hover:text-[#DFCAAC] cursor-pointer"
+                  >
+                    Terms of Service
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
                       trackButtonClick('google_modal_privacy_link', 'google_auth_modal');
                       onClose();
                       setGlobalTab('privacy');
                     }}
                     className="text-[#C5A47E] underline hover:text-[#DFCAAC] cursor-pointer"
                   >
-                    Privacy Policy & Google API Disclosure
+                    Privacy Policy &amp; Google API Disclosure
                   </button>
                   .
                 </p>
@@ -826,6 +838,18 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
               className="text-gray-400 hover:text-[#C5A47E] underline cursor-pointer"
             >
               Privacy Policy
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => {
+                trackButtonClick('google_modal_footer_terms', 'google_auth_modal');
+                onClose();
+                setGlobalTab('terms');
+              }}
+              className="text-gray-400 hover:text-[#C5A47E] underline cursor-pointer"
+            >
+              Terms of Service
             </button>
           </div>
           <button
