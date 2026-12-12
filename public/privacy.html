@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy | Remix GTD App</title>
+  <meta name="description" content="Official public Privacy Policy and Google API Services User Data Policy disclosure for Remix GTD App." />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Outfit:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0F0F0F;
+      --card-bg: #141414;
+      --border: #262626;
+      --gold: #C5A47E;
+      --gold-dark: #593E22;
+      --text: #D1D5DB;
+      --text-muted: #9CA3AF;
+      --text-white: #FFFFFF;
+      --accent-green: #10B981;
+      --accent-blue: #3B82F6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      padding: 24px 16px 80px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: #171512;
+      border: 1px solid var(--gold-dark);
+      padding: 4px;
+    }
+    .brand-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-white);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: #2A2318;
+      color: var(--gold);
+      border: 1px solid var(--gold-dark);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 28px;
+      color: var(--text-white);
+      margin-top: 4px;
+    }
+    .effective-date {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #1A1A1A;
+      color: var(--text-white);
+      transition: all 0.2s;
+    }
+    .btn:hover { background: #262626; border-color: #3F3F46; }
+    .btn-gold {
+      background: var(--gold);
+      color: #000;
+      border: none;
+    }
+    .btn-gold:hover { background: #B8946E; }
+    .grid-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+    .summary-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .summary-card h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-white);
+      margin-bottom: 4px;
+    }
+    .summary-card p {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    section {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    section.highlight {
+      border-color: var(--gold-dark);
+      background: #14120F;
+    }
+    h2 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 18px;
+      color: var(--text-white);
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    p { margin-bottom: 12px; font-size: 14px; }
+    ul, ol { margin-bottom: 12px; padding-left: 20px; font-size: 14px; }
+    li { margin-bottom: 6px; }
+    strong { color: var(--text-white); }
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      background: rgba(0,0,0,0.4);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--gold);
+    }
+    .callout {
+      background: #171512;
+      border: 1px solid var(--gold-dark);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 16px 0;
+      font-size: 13px;
+      color: #E6DAC8;
+    }
+    .callout a { color: var(--gold); text-decoration: underline; }
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      padding-top: 32px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    @media print {
+      body { background: #FFF; color: #000; }
+      section, .summary-card { background: #FFF; border-color: #CCC; color: #000; break-inside: avoid; }
+      h1, h2, h3, strong { color: #000; }
+      .btn, header a.btn { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <img src="./icon.svg" alt="GTD Icon" />
+        <div>
+          <span class="badge">Legal Notice</span>
+          <div class="brand-title">Remix GTD App</div>
+          <div class="effective-date">Effective Date: October 2026 • Version 2.4</div>
+        </div>
+      </div>
+      <div>
+        <a href="./" class="btn btn-gold">Open GTD App</a>
+        <button onclick="window.print()" class="btn">Print / PDF</button>
+      </div>
+    </header>
+
+    <div class="grid-summary">
+      <div class="summary-card">
+        <h3>Local-First Sovereignty</h3>
+        <p>All your tasks, horizons, and projects are stored directly in your browser on your device.</p>
+      </div>
+      <div class="summary-card">
+        <h3>Zero Data Selling</h3>
+        <p>We do not sell, rent, monetize, or broker your personal productivity data to advertisers.</p>
+      </div>
+      <div class="summary-card">
+        <h3>Google Limited Use</h3>
+        <p>Strictly compliant with Google API Services User Data Policy Limited Use requirements.</p>
+      </div>
+      <div class="summary-card">
+        <h3>Full User Control</h3>
+        <p>Export all records as JSON/CSV or wipe local data and revoke sync with one click.</p>
+      </div>
+    </div>
+
+    <!-- Section 1 -->
+    <section>
+      <h2>1. Overview & Data Philosophy</h2>
+      <p>
+        Welcome to <strong>Remix GTD App</strong> ("GTD App", "we", "our", or "the Service"), a comprehensive productivity web and PWA application designed around David Allen's <em>Getting Things Done (GTD)</em> methodology.
+      </p>
+      <p>
+        We believe that your personal tasks, strategic life goals, and reflective thoughts are private. Our architecture is <strong>Local-First</strong>: by default, all data lives on your device and is not saved to any proprietary multi-tenant cloud database.
+      </p>
+      <div class="callout">
+        <strong>Our Commitments:</strong>
+        <ul style="margin-top: 8px;">
+          <li>No selling or sharing of user task data with data brokers or ad networks.</li>
+          <li>No display of third-party behavioral advertisements.</li>
+          <li>Cloud sync only occurs to your own personal Google account when explicitly connected by you.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Section 2 -->
+    <section>
+      <h2>2. Local-First Storage Architecture</h2>
+      <p>When using GTD App, all data is retained on your physical device using standard browser storage:</p>
+      <ul>
+        <li><strong>localStorage:</strong> Holds tasks, projects, horizons, streaks, and review logs under namespaced keys (<code>gtd_hub_state_v2_*</code>).</li>
+        <li><strong>Service Worker Cache:</strong> Caches application code, fonts, and icons so you can run the application completely offline.</li>
+        <li><strong>sessionStorage:</strong> Manages transient UI session state.</li>
+      </ul>
+      <p style="font-size: 13px; color: var(--text-muted);">
+        Clearing browser site data will remove local data unless you have connected Google Sheets cloud sync or exported a local JSON/CSV backup.
+      </p>
+    </section>
+
+    <!-- Section 3 -->
+    <section>
+      <h2>3. Google OAuth & Sheets Synchronization</h2>
+      <p>
+        GTD App provides an optional cloud sync feature connecting directly to your personal Google account via Google Identity Services (GIS). We request only the minimal necessary OAuth scopes:
+      </p>
+      <ul>
+        <li><code>https://www.googleapis.com/auth/spreadsheets</code> — Reads, creates, and updates rows for your GTD data in your designated Google Sheet.</li>
+        <li><code>https://www.googleapis.com/auth/drive.file</code> — Strictly limited to files created by or explicitly opened with GTD App. The app cannot view or inspect other documents in your Drive.</li>
+        <li><code>https://www.googleapis.com/auth/userinfo.profile</code> & <code>userinfo.email</code> — Displays your account identity in the header and partitions storage cleanly.</li>
+      </ul>
+    </section>
+
+    <!-- Section 4 -->
+    <section class="highlight">
+      <h2>4. Google API User Data Policy & Limited Use Disclosure</h2>
+      <div class="callout" style="background: rgba(0,0,0,0.5);">
+        <strong>Official Compliance Statement:</strong><br />
+        <em>"Remix GTD App's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements."</em>
+      </div>
+      <ul>
+        <li>We only use Google user data to provide user-facing features (specifically synchronizing your GTD lists to your personal spreadsheet).</li>
+        <li>We do not transfer Google user data to third parties without explicit user consent, except as required by law.</li>
+        <li>We never use or transfer Google user data for serving advertisements.</li>
+        <li>We never use Google user data to train, fine-tune, or retrain generalized AI/machine learning models.</li>
+        <li>Human access to user data is strictly prohibited unless authorized by you for specific troubleshooting.</li>
+      </ul>
+    </section>
+
+    <!-- Section 5 -->
+    <section>
+      <h2>5. Artificial Intelligence & Gemini API Processing</h2>
+      <p>
+        Assistive productivity features (such as Mind Sweep parsing and task clarification) use the official Google Gemini API (<code>@google/genai</code>).
+      </p>
+      <ul>
+        <li>AI features run strictly on-demand when clicked.</li>
+        <li>Only the specific task prompt is transmitted; your overall database is never sent as background context.</li>
+        <li>API requests are governed by Google Cloud AI Studio enterprise privacy terms; user prompts are not used to train foundation models.</li>
+      </ul>
+    </section>
+
+    <!-- Section 6 -->
+    <section>
+      <h2>6. Analytics & Diagnostic Telemetry</h2>
+      <p>
+        We use Google Analytics 4 (<code>G-N83X3X58XZ</code> via <code>gtag.js</code>) solely to track high-level, anonymized usage telemetry (view transitions, feature interaction counts, and responsiveness).
+      </p>
+      <p>
+        You can disable analytics tracking at any time by enabling Do Not Track (DNT) / Global Privacy Control (GPC) in your browser or using ad-blocking extensions. Core GTD functionality remains completely unaffected.
+      </p>
+    </section>
+
+    <!-- Section 7 -->
+    <section>
+      <h2>7. Local File System & PWA Offline Sync</h2>
+      <p>
+        The app supports the native Chromium File System Access API for linking offline JSON files directly on your desktop filesystem, and PWA Service Worker caching for seamless offline usage without internet access.
+      </p>
+    </section>
+
+    <!-- Section 8 -->
+    <section>
+      <h2>8. Data Retention, Portability & Erasure Rights</h2>
+      <p>
+        In compliance with GDPR and CCPA guidelines, you have complete sovereignty over your data:
+      </p>
+      <ul>
+        <li><strong>Export:</strong> Download all your tasks, projects, horizons, and reviews anytime via standard JSON or CSV files.</li>
+        <li><strong>Erasure:</strong> Use "Reset to Sample Template" or clear browser site data to wipe all local records instantly.</li>
+      </ul>
+    </section>
+
+    <!-- Section 9 -->
+    <section>
+      <h2>9. How to Revoke Access & Disconnect</h2>
+      <p>
+        You can revoke Google account access at any time:
+      </p>
+      <ul>
+        <li>Click your user profile avatar in GTD App and select <strong>Sign Out</strong>.</li>
+        <li>Or visit the official <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions Portal</a> to revoke GTD App access permanently.</li>
+      </ul>
+    </section>
+
+    <!-- Section 10 -->
+    <section>
+      <h2>10. Information Security & Encryption</h2>
+      <p>
+        All communications between your browser, hosting infrastructure, and Google APIs use Transport Layer Security (TLS/HTTPS). No passwords or unencrypted credentials are ever transmitted or stored.
+      </p>
+    </section>
+
+    <!-- Section 11 -->
+    <section>
+      <h2>11. Contact & Open Source Attribution</h2>
+      <p>
+        For inquiries, compliance queries, or security reports, please contact:
+      </p>
+      <p>
+        <strong>Developer:</strong> Anshul Kushwaha<br />
+        <strong>Email:</strong> <a href="mailto:anshulkushwaha1@gmail.com">anshulkushwaha1@gmail.com</a><br />
+        <strong>GitHub Repository:</strong> <a href="https://github.com/anshulk/gtdapp" target="_blank" rel="noopener noreferrer">https://github.com/anshulk/gtdapp</a>
+      </p>
+      <p style="font-size: 12px; color: var(--text-muted); margin-top: 16px;">
+        GTD® and Getting Things Done® are registered trademarks of the David Allen Company. Remix GTD App is an independent open-source productivity tool.
+      </p>
+    </section>
+
+    <footer>
+      <p>&copy; 2026 Remix GTD App • Released under open-source license • <a href="/">Return to GTD App</a></p>
+    </footer>
+  </div>
+</body>
+</html>

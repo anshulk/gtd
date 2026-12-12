@@ -1,0 +1,8 @@
+{
+  "name": "Remix GTD App",
+  "description": "Comprehensive Getting Things Done (GTD) productivity system for managing Horizons of Focus (Ground to 50k ft), active projects, contextual next actions, and interactive weekly reviews.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

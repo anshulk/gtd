@@ -1,0 +1,12 @@
+{
+  "projectId": "gtdapp-gcp",
+  "appId": "1:453771236612:web:1de613f3cda7ea365dac51",
+  "apiKey": "AIzaSyCROX_psnNURl2NQzx8Z1ifLjoFfUEBMRQ",
+  "authDomain": "gtdapp-gcp.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-remixgtdapp-7faad937-f758-42a7-8090-f4f76aa22d5f",
+  "storageBucket": "gtdapp-gcp.firebasestorage.app",
+  "messagingSenderId": "453771236612",
+  "measurementId": "",
+  "oAuthClientId": "453771236612-7n3ku8u37npuuk54abhm9tokcq9ts9j0.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}
