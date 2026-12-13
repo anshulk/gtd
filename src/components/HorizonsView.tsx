@@ -24,7 +24,8 @@ import {
   X,
   Search,
   ZoomIn,
-  ZoomOut
+  ZoomOut,
+  Check
 } from 'lucide-react';
 import { useGTD } from '../context/GTDContext';
 import { HORIZON_DEFINITIONS, LIFE_DOMAINS } from '../data/gtdData';
@@ -40,6 +41,7 @@ export const HorizonsView: React.FC = () => {
     horizonItems = [],
     projects = [],
     actions = [],
+    updateHorizonItem,
     deleteHorizonItem,
     setActiveTab,
     setSelectedProjectId,
@@ -109,19 +111,28 @@ export const HorizonsView: React.FC = () => {
     setItemToDelete(item);
   };
 
-  // H2 Areas of Focus list
+  const isHorizonCompleted = (item: HorizonItem) =>
+    item.status === 'achieved' || item.status === 'archived' || (item.status as string) === 'completed';
+
+  const handleCompleteHorizon = (item: HorizonItem) => {
+    trackButtonClick('horizons_complete_focus_button', 'horizons_item', { item_id: item.id, level: item.level });
+    updateHorizonItem(item.id, { status: 'achieved' });
+  };
+
+  // H2 Areas of Focus list (active only)
   const areasOfFocus = useMemo(() => {
-    return horizonItems.filter((h) => h.level === 2);
+    return horizonItems.filter((h) => h.level === 2 && !isHorizonCompleted(h));
   }, [horizonItems]);
 
-  // H5 Purpose items
+  // H5 Purpose items (active only)
   const purposeItems = useMemo(() => {
-    return horizonItems.filter((h) => h.level === 5);
+    return horizonItems.filter((h) => h.level === 5 && !isHorizonCompleted(h));
   }, [horizonItems]);
 
-  // Filtered Horizon Items for cards view
+  // Filtered Horizon Items for cards view (active only)
   const filteredItems = useMemo(() => {
     return horizonItems.filter((item) => {
+      if (isHorizonCompleted(item)) return false;
       if (selectedAltitude !== 'all' && item.level !== selectedAltitude) return false;
       if (selectedLifeDomain !== 'all' && getHorizonItemDomain(item, horizonItems) !== selectedLifeDomain) return false;
       if (selectedAreaId !== 'all') {
@@ -381,7 +392,7 @@ export const HorizonsView: React.FC = () => {
                 </button>
                 {([5, 4, 3, 2] as HorizonLevel[]).map((lvl) => {
                   const def = HORIZON_DEFINITIONS[lvl];
-                  const count = horizonItems.filter((i) => i.level === lvl).length;
+                  const count = horizonItems.filter((i) => i.level === lvl && !isHorizonCompleted(i)).length;
                   const isSelected = selectedAltitude === lvl;
 
                   return (
@@ -429,15 +440,32 @@ export const HorizonsView: React.FC = () => {
       {/* Main View Display */}
       {viewMode === 'cards' ? (
         /* View Mode: Altitude Cards */
+        filteredItems.length === 0 ? (
+          <div className="bg-[#141414] rounded-2xl border border-dashed border-[#262626] p-10 text-center space-y-3">
+            <Compass className="w-8 h-8 text-[#C5A47E]/60 mx-auto" />
+            <p className="text-sm text-gray-400">
+              {activeFilterCount > 0 ? 'No active horizon items match the current filters.' : 'No active horizon items yet.'}
+            </p>
+            <button
+              onClick={() => handleOpenAddModal(selectedAltitude === 'all' ? 3 : (selectedAltitude as HorizonLevel))}
+              className="px-4 py-2 bg-[#C5A47E] hover:bg-[#b8946e] text-black text-xs font-bold rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Horizon Focus</span>
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredItems.map((item) => {
             const def = HORIZON_DEFINITIONS[item.level];
-            const parentItem = horizonItems.find((h) => h.id === item.parentId);
-            const linkedGoalsForArea = item.level === 2 ? horizonItems.filter((h) => h.level === 3 && h.parentId === item.id) : [];
+            const parentItem = horizonItems.find((h) => h.id === item.parentId && !isHorizonCompleted(h));
+            const linkedGoalsForArea = item.level === 2
+              ? horizonItems.filter((h) => h.level === 3 && h.parentId === item.id && !isHorizonCompleted(h))
+              : [];
             const areaGoalIds = new Set(linkedGoalsForArea.map((g) => g.id));
             const linkedProjects = item.level === 2
-              ? projects.filter((p) => p.areaId === item.id || (p.goalId && areaGoalIds.has(p.goalId)))
-              : projects.filter((p) => p.goalId === item.id || p.areaId === item.id);
+              ? projects.filter((p) => p.status !== 'completed' && (p.areaId === item.id || (p.goalId && areaGoalIds.has(p.goalId))))
+              : projects.filter((p) => p.status !== 'completed' && (p.goalId === item.id || p.areaId === item.id));
 
             return (
               <div
@@ -571,6 +599,14 @@ export const HorizonsView: React.FC = () => {
 
                   <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                     <button
+                      onClick={() => handleCompleteHorizon(item)}
+                      className="p-1.5 hover:text-emerald-400 hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
+                      title="Mark Done / Achieved"
+                      aria-label="Mark Done / Achieved"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
                       onClick={() => handleOpenEditModal(item)}
                       className="p-1.5 hover:text-[#C5A47E] hover:bg-[#1E1E1E] rounded-lg transition-colors cursor-pointer"
                       title="Edit Horizon Focus"
@@ -591,6 +627,7 @@ export const HorizonsView: React.FC = () => {
             );
           })}
         </div>
+        )
       ) : (
         <HorizonsMap
           activeLayout={viewMode === 'kanban' ? 'altitude-cascade' : 'graph-view'}

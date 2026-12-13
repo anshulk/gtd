@@ -82,6 +82,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
     setActiveTab,
     setSelectedProjectId,
     setQuickCaptureOpen,
+    updateHorizonItem,
     toggleActionComplete,
     toggleProjectStatus,
     deleteProject,
@@ -181,11 +182,56 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
     }
   };
 
-  // Group horizons by level
-  const h5Purposes = useMemo(() => horizonItems.filter((h) => h.level === 5), [horizonItems]);
-  const h4Visions = useMemo(() => horizonItems.filter((h) => h.level === 4), [horizonItems]);
-  const h3Goals = useMemo(() => horizonItems.filter((h) => h.level === 3), [horizonItems]);
-  const h2Areas = useMemo(() => horizonItems.filter((h) => h.level === 2), [horizonItems]);
+  // Completion helpers & active item filters (completed items are hidden in Horizons view)
+  const isHorizonCompleted = (h: HorizonItem) =>
+    h.status === 'achieved' || h.status === 'archived' || (h.status as string) === 'completed';
+
+  const handleCompleteHorizonItem = (item: HorizonItem) => {
+    updateHorizonItem(item.id, { status: 'achieved' });
+    if (selectedCascadeItem?.id === item.id) {
+      setSelectedCascadeItem(null);
+    }
+    if (hoveredCascadeItemId === item.id) {
+      setHoveredCascadeItemId(null);
+    }
+  };
+
+  // Group active horizons by level
+  const h5Purposes = useMemo(
+    () => horizonItems.filter((h) => h.level === 5 && !isHorizonCompleted(h)),
+    [horizonItems]
+  );
+  const h4Visions = useMemo(
+    () => horizonItems.filter((h) => h.level === 4 && !isHorizonCompleted(h)),
+    [horizonItems]
+  );
+  const h3Goals = useMemo(
+    () => horizonItems.filter((h) => h.level === 3 && !isHorizonCompleted(h)),
+    [horizonItems]
+  );
+  const h2Areas = useMemo(
+    () => horizonItems.filter((h) => h.level === 2 && !isHorizonCompleted(h)),
+    [horizonItems]
+  );
+  const activeProjects = useMemo(
+    () => projects.filter((p) => p.status !== 'completed'),
+    [projects]
+  );
+
+  // Clear cascade focus selection if the selected item was completed or removed
+  useEffect(() => {
+    if (!selectedCascadeItem) return;
+    const { id, type } = selectedCascadeItem;
+    const stillExists =
+      (type === 'h5' && h5Purposes.some((h) => h.id === id)) ||
+      (type === 'h4' && h4Visions.some((h) => h.id === id)) ||
+      (type === 'h2' && h2Areas.some((h) => h.id === id)) ||
+      (type === 'h3' && h3Goals.some((h) => h.id === id)) ||
+      (type === 'project' && activeProjects.some((p) => p.id === id));
+    if (!stillExists) {
+      setSelectedCascadeItem(null);
+    }
+  }, [selectedCascadeItem, h5Purposes, h4Visions, h2Areas, h3Goals, activeProjects]);
 
   // Search match evaluator
   const matchesSearch = (text?: string, extra?: string) => {
@@ -260,13 +306,13 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
 
           // Build H3 Goal branches with their daughter Projects & Actions
           const h3Branches = daughterH3Goals.map((goal) => {
-            // Projects linked to this goal
-            const goalProjects = projects.filter((p) => p.goalId === goal.id);
+            // Active projects linked to this goal
+            const goalProjects = activeProjects.filter((p) => p.goalId === goal.id);
 
             const projectBranches = goalProjects.map((project) => {
-              // Next Actions linked to this project
+              // Incomplete Next Actions linked to this project
               const projectActions = actions.filter(
-                (a) => a.projectId === project.id && a.type === 'action'
+                (a) => a.projectId === project.id && a.type === 'action' && !a.completed
               );
               return {
                 project,
@@ -280,17 +326,17 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
             };
           });
 
-          // Direct Projects under this H2 Area (not linked to any H3 goal)
-          const directProjects = projects.filter((p) => {
+          // Direct active Projects under this H2 Area (not linked to any H3 goal)
+          const directProjects = activeProjects.filter((p) => {
             if (p.areaId !== h2.id) return false;
-            // Only direct if not already linked to an H3 goal that sits under this H2
+            // Only direct if not already linked to an active H3 goal that sits under this H2
             if (p.goalId && h3Goals.some((g) => g.id === p.goalId)) return false;
             return true;
           });
 
           const directProjectBranches = directProjects.map((project) => {
             const projectActions = actions.filter(
-              (a) => a.projectId === project.id && a.type === 'action'
+              (a) => a.projectId === project.id && a.type === 'action' && !a.completed
             );
             return {
               project,
@@ -316,7 +362,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         visions: h4Branches,
       };
     });
-  }, [h5Purposes, h4Visions, h3Goals, h2Areas, projects, actions, selectedH5Id, selectedDomain]);
+  }, [h5Purposes, h4Visions, h3Goals, h2Areas, activeProjects, actions, horizonItems, selectedH5Id, selectedDomain]);
 
   // Handler for adding a new project
   const handleOpenAddProject = (areaId?: string, goalId?: string) => {
@@ -516,7 +562,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
       return matchesSearch(g.title, g.description);
     });
 
-    const baseProjects = projects.filter((p) => {
+    const baseProjects = activeProjects.filter((p) => {
       if (selectedDomain !== 'all' && getProjectInheritedDomain(p, horizonItems) !== selectedDomain) return false;
       return matchesSearch(p.title, p.desiredOutcome);
     });
@@ -556,7 +602,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         const h3Ids = new Set(childrenH3s.map((g) => g.id));
 
         // Children Projects:
-        const childrenProjects = projects.filter((p) =>
+        const childrenProjects = activeProjects.filter((p) =>
           (p.goalId && h3Ids.has(p.goalId)) || (p.areaId && h2Ids.has(p.areaId))
         );
 
@@ -590,7 +636,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         const h3Ids = new Set(childrenH3s.map((g) => g.id));
 
         // Children Projects:
-        const childrenProjects = projects.filter((p) =>
+        const childrenProjects = activeProjects.filter((p) =>
           (p.goalId && h3Ids.has(p.goalId)) || (p.areaId && h2Ids.has(p.areaId))
         );
 
@@ -619,7 +665,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         const h3Ids = new Set(childrenH3s.map((g) => g.id));
 
         // Children Projects (under this Area or under this Area's Goals):
-        const childrenProjects = projects.filter((p) =>
+        const childrenProjects = activeProjects.filter((p) =>
           p.areaId === selId || (p.goalId && h3Ids.has(p.goalId))
         );
 
@@ -645,7 +691,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         const parentH5s = h5Purposes.filter((p) => parentH4s.some((v) => v.parentId === p.id || (v.lifeDomain && v.lifeDomain === p.lifeDomain)));
 
         // Children Projects (specifically linked to this H3 Goal):
-        const childrenProjects = projects.filter((p) => p.goalId === selId);
+        const childrenProjects = activeProjects.filter((p) => p.goalId === selId);
 
         return {
           h5s: parentH5s.length > 0 ? parentH5s : baseH5s,
@@ -663,7 +709,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
       }
 
       if (selType === 'project') {
-        const selectedProj = projects.find((p) => p.id === selId);
+        const selectedProj = activeProjects.find((p) => p.id === selId);
         const parentH3s = h3Goals.filter((g) => g.id === selectedProj?.goalId);
         const parentH2s = h2Areas.filter((a) => a.id === selectedProj?.areaId || parentH3s.some((g) => g.parentId === a.id));
         const parentH4s = h4Visions.filter((v) => parentH2s.some((a) => a.parentId === v.id));
@@ -706,7 +752,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
       h3s: sortH3sByParent(raw.h3s),
       projects: sortProjectsByParent(raw.projects),
     };
-  }, [selectedCascadeItem, h5Purposes, h4Visions, h2Areas, h3Goals, projects, selectedDomain, searchQuery, cascadeSortByParent]);
+  }, [selectedCascadeItem, h5Purposes, h4Visions, h2Areas, h3Goals, activeProjects, horizonItems, selectedDomain, searchQuery, cascadeSortByParent]);
 
   // Active Cascade Highlight ID (hover takes precedence, fallback to selected focus item)
   const activeCascadeId = hoveredCascadeItemId || selectedCascadeItem?.id || null;
@@ -735,7 +781,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
     const isH4 = h4Visions.some((v) => v.id === activeCascadeId);
     const isH2 = h2Areas.some((a) => a.id === activeCascadeId);
     const isH3 = h3Goals.some((g) => g.id === activeCascadeId);
-    const isProj = projects.some((p) => p.id === activeCascadeId);
+    const isProj = activeProjects.some((p) => p.id === activeCascadeId);
 
     // 1. If H5 is active
     if (isH5) {
@@ -783,7 +829,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
               endColor: '#38bdf8',
             });
 
-            const childProjs = projects.filter((p) => p.goalId === g.id);
+            const childProjs = activeProjects.filter((p) => p.goalId === g.id);
             childProjs.forEach((p) => {
               connectedIds.add(p.id);
               links.push({
@@ -798,7 +844,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
             });
           });
 
-          const directProjs = projects.filter(
+          const directProjs = activeProjects.filter(
             (p) => p.areaId === a.id && (!p.goalId || !h3Goals.some((g) => g.id === p.goalId))
           );
           directProjs.forEach((p) => {
@@ -865,7 +911,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
             endColor: '#38bdf8',
           });
 
-          const childProjs = projects.filter((p) => p.goalId === g.id);
+          const childProjs = activeProjects.filter((p) => p.goalId === g.id);
           childProjs.forEach((p) => {
             connectedIds.add(p.id);
             links.push({
@@ -880,7 +926,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
           });
         });
 
-        const directProjs = projects.filter(
+        const directProjs = activeProjects.filter(
           (p) => p.areaId === a.id && (!p.goalId || !h3Goals.some((g) => g.id === p.goalId))
         );
         directProjs.forEach((p) => {
@@ -947,7 +993,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
           endColor: '#38bdf8',
         });
 
-        const childProjs = projects.filter((p) => p.goalId === g.id);
+        const childProjs = activeProjects.filter((p) => p.goalId === g.id);
         childProjs.forEach((p) => {
           connectedIds.add(p.id);
           links.push({
@@ -962,7 +1008,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         });
       });
 
-      const directProjs = projects.filter(
+      const directProjs = activeProjects.filter(
         (p) => p.areaId === activeCascadeId && (!p.goalId || !h3Goals.some((g) => g.id === p.goalId))
       );
       directProjs.forEach((p) => {
@@ -1029,7 +1075,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         }
       }
 
-      const childProjs = projects.filter((p) => p.goalId === activeCascadeId);
+      const childProjs = activeProjects.filter((p) => p.goalId === activeCascadeId);
       childProjs.forEach((p) => {
         connectedIds.add(p.id);
         links.push({
@@ -1046,7 +1092,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
 
     // 5. If Project is active
     if (isProj) {
-      const curProj = projects.find((p) => p.id === activeCascadeId);
+      const curProj = activeProjects.find((p) => p.id === activeCascadeId);
       if (curProj?.goalId) {
         const parentH3 = h3Goals.find((g) => g.id === curProj.goalId);
         if (parentH3) {
@@ -1158,7 +1204,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
     }
 
     return { activeLinks: links, activeConnectedIds: connectedIds };
-  }, [activeCascadeId, h5Purposes, h4Visions, h2Areas, h3Goals, projects]);
+  }, [activeCascadeId, h5Purposes, h4Visions, h2Areas, h3Goals, activeProjects, horizonItems]);
 
   // Position state for SVG connecting paths in Altitude Cascade
   const [cardsBounds, setCardsBounds] = useState<{ top: number; height: number }>({ top: 0, height: 1000 });
@@ -1459,6 +1505,17 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
+                                handleCompleteHorizonItem(purpose);
+                              }}
+                              className="p-1 sm:p-1.5 text-gray-400 hover:text-emerald-400 hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
+                              title="Mark H5 Purpose Done"
+                              aria-label="Mark H5 Purpose Done"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 onOpenEditModal(purpose);
                               }}
                               className="p-1 sm:p-1.5 text-gray-400 hover:text-[#C5A47E] hover:bg-[#222] rounded-lg transition-colors cursor-pointer"
@@ -1648,6 +1705,18 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
+                                      handleCompleteHorizonItem(vision);
+                                    }}
+                                    className="p-1 sm:p-1.5 text-gray-400 hover:text-emerald-400 hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
+                                    title="Mark H4 Vision Done"
+                                    aria-label="Mark H4 Vision Done"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       onOpenEditModal(vision);
                                     }}
                                     className="p-1 sm:p-1.5 text-gray-400 hover:text-indigo-300 hover:bg-[#222] rounded-lg transition-colors cursor-pointer"
@@ -1788,6 +1857,18 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                 <button
                                                   onClick={(e) => {
                                                     e.stopPropagation();
+                                                    handleCompleteHorizonItem(area);
+                                                  }}
+                                                  className="p-1 sm:p-1.5 text-gray-400 hover:text-emerald-400 hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
+                                                  title="Mark H2 Area Done"
+                                                  aria-label="Mark H2 Area Done"
+                                                >
+                                                  <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                                                </button>
+
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
                                                     onOpenEditModal(area);
                                                   }}
                                                   className="p-1 sm:p-1.5 text-gray-400 hover:text-emerald-300 hover:bg-[#202020] rounded-lg transition-colors cursor-pointer"
@@ -1885,6 +1966,18 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                           <button
                                                             onClick={(e) => {
                                                               e.stopPropagation();
+                                                              handleCompleteHorizonItem(goal);
+                                                            }}
+                                                            className="p-1 text-gray-400 hover:text-emerald-400 hover:bg-emerald-950/40 rounded cursor-pointer transition-colors"
+                                                            title="Mark Goal Done"
+                                                            aria-label="Mark Goal Done"
+                                                          >
+                                                            <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                                                          </button>
+
+                                                          <button
+                                                            onClick={(e) => {
+                                                              e.stopPropagation();
                                                               onOpenEditModal(goal);
                                                             }}
                                                             className="p-1 text-gray-400 hover:text-sky-300 rounded cursor-pointer"
@@ -1931,7 +2024,6 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                         ) : (
                                                           goalProjects.map(({ project, actions: projActions }) => {
                                                             const isProjCollapsed = collapsedNodes[project.id];
-                                                            const completedCount = projActions.filter((a) => a.completed).length;
 
                                                             return (
                                                               <div
@@ -1952,7 +2044,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                                         <span className="hidden sm:inline">H1 Project • 10,000 ft</span>
                                                                       </span>
                                                                       <span className="text-[9px] sm:text-[10px] text-gray-400 font-mono">
-                                                                        {completedCount}/{projActions.length} Actions
+                                                                        {projActions.length} {projActions.length === 1 ? 'Action' : 'Actions'}
                                                                       </span>
                                                                     </div>
                                                                     <h6 className="text-[11px] sm:text-xs font-bold text-gray-200">
@@ -2065,31 +2157,20 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                                     {projActions.map((action) => (
                                                                       <div
                                                                         key={action.id}
-                                                                        className={`flex items-center justify-between gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-md sm:rounded-lg border transition-all ${
-                                                                          action.completed
-                                                                            ? 'bg-[#151515] border-[#222] opacity-50'
-                                                                            : 'bg-[#181818] border-[#282828] hover:border-[#383838]'
-                                                                        }`}
+                                                                        className="flex items-center justify-between gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-md sm:rounded-lg border transition-all bg-[#181818] border-[#282828] hover:border-[#383838]"
                                                                       >
                                                                         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                                                                           {/* Action Completion Checkbox */}
                                                                           <button
                                                                             onClick={() => toggleActionComplete(action.id)}
-                                                                            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-                                                                              action.completed
-                                                                                ? 'bg-emerald-500 border-emerald-500 text-black'
-                                                                                : 'border-gray-500 hover:border-emerald-400'
-                                                                            }`}
-                                                                            title={action.completed ? 'Mark incomplete' : 'Mark complete'}
+                                                                            className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded flex items-center justify-center border border-gray-500 hover:border-emerald-400 hover:bg-emerald-400/15 text-transparent hover:text-emerald-400 transition-colors cursor-pointer shrink-0"
+                                                                            title="Mark complete"
+                                                                            aria-label="Mark action complete"
                                                                           >
-                                                                            {action.completed && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />}
+                                                                            <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
                                                                           </button>
 
-                                                                          <span
-                                                                            className={`text-[11px] sm:text-xs truncate ${
-                                                                              action.completed ? 'line-through text-gray-500' : 'text-gray-300'
-                                                                            }`}
-                                                                          >
+                                                                          <span className="text-[11px] sm:text-xs truncate text-gray-300">
                                                                             {action.title}
                                                                           </span>
                                                                         </div>
@@ -2137,7 +2218,6 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
 
                                                   {directProjects.map(({ project, actions: projActions }) => {
                                                     const isProjCollapsed = collapsedNodes[project.id];
-                                                    const completedCount = projActions.filter((a) => a.completed).length;
 
                                                     return (
                                                       <div
@@ -2158,7 +2238,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                                 <span className="hidden sm:inline">H1 Direct Project • 10,000 ft</span>
                                                               </span>
                                                               <span className="text-[9px] sm:text-[10px] text-gray-400 font-mono">
-                                                                {completedCount}/{projActions.length} Actions
+                                                                {projActions.length} {projActions.length === 1 ? 'Action' : 'Actions'}
                                                               </span>
                                                             </div>
                                                             <h6 className="text-[11px] sm:text-xs font-bold text-gray-200">
@@ -2269,29 +2349,18 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                             {projActions.map((action) => (
                                                               <div
                                                                 key={action.id}
-                                                                className={`flex items-center justify-between gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-md sm:rounded-lg border transition-all ${
-                                                                  action.completed
-                                                                    ? 'bg-[#151515] border-[#222] opacity-50'
-                                                                    : 'bg-[#181818] border-[#282828] hover:border-[#383838]'
-                                                                }`}
+                                                                className="flex items-center justify-between gap-1.5 sm:gap-2 p-1 sm:p-1.5 rounded-md sm:rounded-lg border transition-all bg-[#181818] border-[#282828] hover:border-[#383838]"
                                                               >
                                                                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                                                                   <button
                                                                     onClick={() => toggleActionComplete(action.id)}
-                                                                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-                                                                      action.completed
-                                                                        ? 'bg-emerald-500 border-emerald-500 text-black'
-                                                                        : 'border-gray-500 hover:border-emerald-400'
-                                                                    }`}
-                                                                    title={action.completed ? 'Mark incomplete' : 'Mark complete'}
+                                                                    className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded flex items-center justify-center border border-gray-500 hover:border-emerald-400 hover:bg-emerald-400/15 text-transparent hover:text-emerald-400 transition-colors cursor-pointer shrink-0"
+                                                                    title="Mark complete"
+                                                                    aria-label="Mark action complete"
                                                                   >
-                                                                    {action.completed && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />}
+                                                                    <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[3]" />
                                                                   </button>
-                                                                  <span
-                                                                    className={`text-[11px] sm:text-xs truncate ${
-                                                                      action.completed ? 'line-through text-gray-500' : 'text-gray-300'
-                                                                    }`}
-                                                                  >
+                                                                  <span className="text-[11px] sm:text-xs truncate text-gray-300">
                                                                     {action.title}
                                                                   </span>
                                                                 </div>
@@ -2515,11 +2584,26 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                         </span>
                         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                           <button
+                            onClick={() => handleCompleteHorizonItem(p)}
+                            className="p-1 text-gray-400 hover:text-emerald-400 rounded transition-colors cursor-pointer"
+                            title="Mark H5 Purpose Done"
+                            aria-label="Mark H5 Purpose Done"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                          <button
                             onClick={() => onOpenEditModal(p)}
                             className="p-1 text-gray-400 hover:text-white rounded transition-colors cursor-pointer"
                             title="Edit H5 Purpose"
                           >
                             <Edit3 className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => onDeletePrompt(p)}
+                            className="p-1 text-gray-400 hover:text-rose-400 rounded transition-colors cursor-pointer"
+                            title="Delete H5 Purpose"
+                          >
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
@@ -2587,6 +2671,14 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                           <span className="truncate">{isSelected ? '✓ Selected H4' : isConnected ? '🔗 Linked H4' : 'H4 Vision'}</span>
                         </span>
                         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={() => handleCompleteHorizonItem(v)}
+                            className="p-1 text-gray-400 hover:text-emerald-400 rounded transition-colors cursor-pointer"
+                            title="Mark H4 Vision Done"
+                            aria-label="Mark H4 Vision Done"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
                           <button
                             onClick={() => onOpenEditModal(v)}
                             className="p-1 text-gray-400 hover:text-white rounded transition-colors cursor-pointer"
@@ -2708,6 +2800,14 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                             <span className="truncate">{isSelected ? '✓ Selected H2 Area' : isConnected ? '🔗 Linked H2' : 'Horizon 2 Area'}</span>
                           </span>
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              onClick={() => handleCompleteHorizonItem(area)}
+                              className="p-1 text-gray-400 hover:text-emerald-400 rounded transition-colors cursor-pointer"
+                              title="Mark H2 Area Done"
+                              aria-label="Mark H2 Area Done"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
                             <button
                               onClick={() => onOpenEditModal(area)}
                               className="p-1 text-gray-400 hover:text-white rounded transition-colors cursor-pointer"
@@ -2835,6 +2935,14 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                             <span className="truncate">{isSelected ? '✓ Selected H3 Goal' : isConnected ? '🔗 Linked H3' : 'H3 Goal'}</span>
                           </span>
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              onClick={() => handleCompleteHorizonItem(goal)}
+                              className="p-1 text-gray-400 hover:text-emerald-400 rounded transition-colors cursor-pointer"
+                              title="Mark H3 Goal Done"
+                              aria-label="Mark H3 Goal Done"
+                            >
+                              <Check className="w-3 h-3" />
+                            </button>
                             <button
                               onClick={() => onOpenEditModal(goal)}
                               className="p-1 text-gray-400 hover:text-white rounded transition-colors cursor-pointer"
@@ -3122,7 +3230,14 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         onClose={() => setProjectToComplete(null)}
         onConfirm={() => {
           if (projectToComplete) {
-            toggleProjectStatus(projectToComplete.id, 'completed');
+            const completedId = projectToComplete.id;
+            toggleProjectStatus(completedId, 'completed');
+            if (selectedCascadeItem?.id === completedId) {
+              setSelectedCascadeItem(null);
+            }
+            if (hoveredCascadeItemId === completedId) {
+              setHoveredCascadeItemId(null);
+            }
             setProjectToComplete(null);
           }
         }}

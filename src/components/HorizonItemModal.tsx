@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Compass, Plus, Trash2, ShieldCheck, Target, Eye, Layers, Tag, Star } from 'lucide-react';
+import { X, Compass, Plus, Trash2, ShieldCheck, Target, Eye, Layers, Tag, Star, Check, RotateCcw } from 'lucide-react';
 import { HorizonItem, HorizonLevel } from '../types/gtd';
 import { useGTD } from '../context/GTDContext';
 import { HORIZON_DEFINITIONS, LIFE_DOMAINS } from '../data/gtdData';
@@ -34,9 +34,18 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
   const [reviewNotes, setReviewNotes] = useState<string>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const h2Areas = horizonItems.filter((h) => h.level === 2 && (!itemToEdit || h.id !== itemToEdit.id));
-  const h4Visions = horizonItems.filter((h) => h.level === 4 && (!itemToEdit || h.id !== itemToEdit.id));
-  const h5Purposes = horizonItems.filter((h) => h.level === 5 && (!itemToEdit || h.id !== itemToEdit.id));
+  const isCompletedItem = (h: HorizonItem) =>
+    h.status === 'achieved' || h.status === 'archived' || (h.status as string) === 'completed';
+
+  const h2Areas = horizonItems.filter(
+    (h) => h.level === 2 && (!isCompletedItem(h) || h.id === itemToEdit?.parentId) && (!itemToEdit || h.id !== itemToEdit.id)
+  );
+  const h4Visions = horizonItems.filter(
+    (h) => h.level === 4 && (!isCompletedItem(h) || h.id === itemToEdit?.parentId) && (!itemToEdit || h.id !== itemToEdit.id)
+  );
+  const h5Purposes = horizonItems.filter(
+    (h) => h.level === 5 && (!isCompletedItem(h) || h.id === itemToEdit?.parentId) && (!itemToEdit || h.id !== itemToEdit.id)
+  );
 
   // Find linked ancestor H4 for displaying inherited domain
   const selectedH4ForH2 = useMemo(() => {
@@ -633,7 +642,35 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
               <div />
             )}
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+              {itemToEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextStatus = isCompletedItem(itemToEdit) ? 'active' : 'achieved';
+                    trackButtonClick('horizon_modal_toggle_done', 'horizon_modal', { item_id: itemToEdit.id, status: nextStatus });
+                    updateHorizonItem(itemToEdit.id, { status: nextStatus });
+                    onClose();
+                  }}
+                  className={`px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    isCompletedItem(itemToEdit)
+                      ? 'bg-amber-950/50 hover:bg-amber-900/60 text-amber-300 border-amber-700/50'
+                      : 'bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-300 border-emerald-700/50'
+                  }`}
+                >
+                  {isCompletedItem(itemToEdit) ? (
+                    <>
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reopen</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Mark Done</span>
+                    </>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
