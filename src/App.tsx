@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { GTDProvider, useGTD } from './context/GTDContext';
 import { trackPageView, trackModalEvent, trackButtonClick } from './services/analytics';
 import { Navbar } from './components/Navbar';
@@ -27,10 +27,13 @@ import {
   Heart,
   ExternalLink,
   Shield,
-  FileText
+  FileText,
+  Link2,
+  ChevronDown
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
+  const [footerLinksOpen, setFooterLinksOpen] = useState(false);
   const {
     user,
     authModalOpen,
@@ -186,76 +189,106 @@ const MainAppContent: React.FC = () => {
 
       {/* Footer */}
       <footer className="border-t border-[#1C1C1C] bg-[#0A0A0A] py-5 px-4 text-center text-xs text-gray-500 mb-16 md:mb-0 transition-colors">
-        <div className="max-w-7xl mx-auto flex items-center justify-center gap-2.5 sm:gap-4 flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <span>Made with love</span>
-            <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500 inline-block shrink-0 animate-pulse" />
-            <span>by</span>
-            <a
-              href="https://github.com/anshulk/gtd"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => trackButtonClick('footer_github_link', 'footer')}
-              className="text-gray-300 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1 underline underline-offset-4 decoration-[#C5A47E]/40 hover:decoration-[#C5A47E]"
+        <div className="max-w-7xl mx-auto flex flex-col items-center gap-3">
+          <div className="flex items-center justify-center gap-2.5 sm:gap-4 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <span>Made with love</span>
+              <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500 inline-block shrink-0 animate-pulse" />
+              <span>by</span>
+              <a
+                href="https://github.com/anshulk/gtd"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackButtonClick('footer_github_link', 'footer')}
+                className="text-gray-300 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1 underline underline-offset-4 decoration-[#C5A47E]/40 hover:decoration-[#C5A47E]"
+              >
+                <span>anshulk</span>
+                <ExternalLink className="w-3 h-3 text-[#C5A47E]" />
+              </a>
+            </div>
+
+            <span className="text-[#333333]">•</span>
+
+            <button
+              type="button"
+              onClick={() => {
+                trackButtonClick('footer_links_toggle', 'footer', { open: !footerLinksOpen });
+                setFooterLinksOpen((prev) => !prev);
+              }}
+              aria-expanded={footerLinksOpen}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#141414] hover:bg-[#1C1C1C] border border-[#262626] text-gray-400 hover:text-[#C5A47E] text-[11px] font-medium transition-colors cursor-pointer"
             >
-              <span>anshulk</span>
-              <ExternalLink className="w-3 h-3 text-[#C5A47E]" />
-            </a>
+              <Link2 className="w-3 h-3 text-[#C5A47E]" />
+              <span>Links</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform duration-200 ${footerLinksOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
           </div>
 
-          <span className="text-[#333333] hidden sm:inline">•</span>
+          {footerLinksOpen && (
+            <div className="pt-2.5 border-t border-[#1C1C1C] w-full max-w-xl flex items-center justify-center gap-3 sm:gap-4 flex-wrap animate-fadeIn">
+              <button
+                onClick={() => {
+                  trackButtonClick('footer_privacy_policy', 'footer');
+                  setFooterLinksOpen(false);
+                  setActiveTab('privacy');
+                }}
+                className="text-gray-400 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer underline underline-offset-4 decoration-[#555555] hover:decoration-[#C5A47E]"
+              >
+                <Shield className="w-3.5 h-3.5 text-[#C5A47E]" />
+                <span>Privacy Policy</span>
+              </button>
 
-          <button
-            onClick={() => {
-              trackButtonClick('footer_privacy_policy', 'footer');
-              setActiveTab('privacy');
-            }}
-            className="text-gray-400 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer underline underline-offset-4 decoration-[#555555] hover:decoration-[#C5A47E]"
-          >
-            <Shield className="w-3.5 h-3.5 text-[#C5A47E]" />
-            <span>Privacy Policy</span>
-          </button>
+              <span className="text-[#333333] hidden sm:inline">•</span>
 
-          <span className="text-[#333333] hidden sm:inline">•</span>
+              <a
+                href={`${import.meta.env.BASE_URL}privacy.html`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  trackButtonClick('footer_public_privacy_html', 'footer');
+                  setFooterLinksOpen(false);
+                }}
+                className="text-gray-500 hover:text-gray-300 transition-colors inline-flex items-center gap-1 text-[11px]"
+                title="Public Static Privacy Policy"
+              >
+                <span>Public Notice (HTML)</span>
+                <ExternalLink className="w-3 h-3 text-gray-500" />
+              </a>
 
-          <a
-            href={`${import.meta.env.BASE_URL}privacy.html`}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackButtonClick('footer_public_privacy_html', 'footer')}
-            className="text-gray-500 hover:text-gray-300 transition-colors inline-flex items-center gap-1 text-[11px]"
-            title="Public Static Privacy Policy"
-          >
-            <span>Public Notice (HTML)</span>
-            <ExternalLink className="w-3 h-3 text-gray-500" />
-          </a>
+              <span className="text-[#333333] hidden sm:inline">•</span>
 
-          <span className="text-[#333333] hidden sm:inline">•</span>
+              <button
+                onClick={() => {
+                  trackButtonClick('footer_terms_of_service', 'footer');
+                  setFooterLinksOpen(false);
+                  setActiveTab('terms');
+                }}
+                className="text-gray-400 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer underline underline-offset-4 decoration-[#555555] hover:decoration-[#C5A47E]"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#C5A47E]" />
+                <span>Terms of Service</span>
+              </button>
 
-          <button
-            onClick={() => {
-              trackButtonClick('footer_terms_of_service', 'footer');
-              setActiveTab('terms');
-            }}
-            className="text-gray-400 hover:text-[#C5A47E] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer underline underline-offset-4 decoration-[#555555] hover:decoration-[#C5A47E]"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#C5A47E]" />
-            <span>Terms of Service</span>
-          </button>
+              <span className="text-[#333333] hidden sm:inline">•</span>
 
-          <span className="text-[#333333] hidden sm:inline">•</span>
-
-          <a
-            href={`${import.meta.env.BASE_URL}terms.html`}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackButtonClick('footer_public_terms_html', 'footer')}
-            className="text-gray-500 hover:text-gray-300 transition-colors inline-flex items-center gap-1 text-[11px]"
-            title="Public Static Terms of Service"
-          >
-            <span>Terms (HTML)</span>
-            <ExternalLink className="w-3 h-3 text-gray-500" />
-          </a>
+              <a
+                href={`${import.meta.env.BASE_URL}terms.html`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  trackButtonClick('footer_public_terms_html', 'footer');
+                  setFooterLinksOpen(false);
+                }}
+                className="text-gray-500 hover:text-gray-300 transition-colors inline-flex items-center gap-1 text-[11px]"
+                title="Public Static Terms of Service"
+              >
+                <span>Terms (HTML)</span>
+                <ExternalLink className="w-3 h-3 text-gray-500" />
+              </a>
+            </div>
+          )}
         </div>
       </footer>
 

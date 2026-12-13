@@ -25,7 +25,7 @@ import { useGTD } from '../context/GTDContext';
 import { DriveSpreadsheetItem } from '../types/gtd';
 import { trackButtonClick, trackFilterChange } from '../services/analytics';
 import { openSpreadsheetPicker } from '../services/googlePicker';
-import { GOOGLE_APP_ID } from '../services/googleAuth';
+import { GOOGLE_APP_ID, ensureValidGoogleSession } from '../services/googleAuth';
 
 interface GoogleAuthModalProps {
   isOpen: boolean;
@@ -38,6 +38,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
   const {
     user,
     isAuthLoading,
+    isAuthHydrating,
     authError,
     sheetUrl,
     sheetId,
@@ -55,6 +56,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
     connectExistingSpreadsheet,
     reloadFromSheet,
     signInWithGoogle,
+    reconnectGoogle,
     signOut,
     syncNow,
     continueAsGuest,
@@ -148,12 +150,16 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
   };
 
   const handlePickFromDrive = async () => {
-    if (!user?.accessToken) return;
     trackButtonClick('google_picker_open_click', 'google_auth_modal');
     setPickerError(null);
     setIsProcessingAction(true);
     try {
-      const picked = await openSpreadsheetPicker(user.accessToken, GOOGLE_APP_ID);
+      const validUser = await ensureValidGoogleSession(true);
+      if (!validUser?.accessToken) {
+        setPickerError('Please sign in with Google to open Google Picker.');
+        return;
+      }
+      const picked = await openSpreadsheetPicker(validUser.accessToken, GOOGLE_APP_ID);
       if (picked) {
         await switchSpreadsheet(picked.id, picked.name);
         showSuccess(`Connected "${picked.name}" via Google Picker!`);
@@ -210,7 +216,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
         </div>
 
         {/* Navigation Tabs (if logged in) */}
-        {user && !user.isExpired && (
+        {user && (
           <div className="flex items-center gap-1 px-4 sm:px-6 pt-3 border-b border-[#262626] bg-[#111111] overflow-x-auto shrink-0">
             <button
               onClick={() => {
@@ -230,7 +236,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
               onClick={() => {
                 trackButtonClick('google_auth_tab_selector', 'google_auth_modal');
                 setActiveTab('selector');
-                refreshAvailableSheets();
+                refreshAvailableSheets(undefined, undefined, true);
               }}
               className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                 activeTab === 'selector'
@@ -317,9 +323,9 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-white truncate">{user.name}</span>
-                        {user.isExpired ? (
+                        {user.isExpired && !isAuthHydrating ? (
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-700/60 font-mono">
-                            Session Expired
+                            Sync Paused
                           </span>
                         ) : (
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">
@@ -331,25 +337,25 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
                     </div>
                   </div>
 
-                  {/* Expired Token Alert */}
-                  {user.isExpired && (
+                  {/* Paused Token Alert */}
+                  {user.isExpired && !isAuthHydrating && (
                     <div className="p-4 bg-[#231A10] rounded-xl border border-amber-700/60 space-y-2.5 text-xs text-amber-200">
                       <div className="flex items-start gap-2.5">
                         <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                         <div>
-                          <span className="font-bold text-amber-100 block">Google Session Expired</span>
+                          <span className="font-bold text-amber-100 block">Google Sync Paused</span>
                           <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                            Google security tokens expire periodically. Click below to reconnect and resume automatic syncing with your Google Sheet.
+                            Browser security clears temporary Google access tokens after extended inactivity or full browser restarts. Your local changes are safe—click below to resume syncing in 1 click.
                           </p>
                         </div>
                       </div>
                       <button
-                        onClick={() => signInWithGoogle(false)}
+                        onClick={() => reconnectGoogle()}
                         disabled={isAuthLoading}
                         className="w-full py-2.5 px-3 bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-black font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-50"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${isAuthLoading ? 'animate-spin' : ''}`} />
-                        <span>{isAuthLoading ? 'Reconnecting to Google...' : 'Reconnect Google Account (1-Click)'}</span>
+                        <span>{isAuthLoading ? 'Resuming Sync...' : 'Resume Google Sync (1-Click)'}</span>
                       </button>
                     </div>
                   )}
@@ -374,8 +380,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
                       <div className="space-y-0.5">
                         <span className="text-[11px] text-gray-400">Sync Status:</span>
                         <p className="font-medium text-white flex items-center gap-1.5">
-                          {user.isExpired ? (
-                            <span className="text-amber-400">Session Expired</span>
+                          {user.isExpired && !isAuthHydrating ? (
+                            <span className="text-amber-400">Paused (Click Resume)</span>
                           ) : isSyncing ? (
                             <span className="text-amber-400 flex items-center gap-1">
                               <RefreshCw className="w-3 h-3 animate-spin" /> Syncing...
@@ -520,7 +526,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
                         <span>Browse Drive (Picker)</span>
                       </button>
                       <button
-                        onClick={() => refreshAvailableSheets()}
+                        onClick={() => refreshAvailableSheets(undefined, undefined, true)}
                         disabled={isFetchingSheets}
                         className="p-1.5 text-gray-400 hover:text-white hover:bg-[#1E1E1E] rounded-lg transition-colors cursor-pointer"
                         title="Refresh sheet list"

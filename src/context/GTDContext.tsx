@@ -42,6 +42,9 @@ import {
   getStoredGoogleUser, 
   saveGoogleUser, 
   requestGoogleLogin, 
+  hydrateGoogleSession,
+  subscribeToAuthBroadcast,
+  ensureValidGoogleSession,
   isTokenValid,
   signOutUser
 } from '../services/googleAuth';
@@ -70,6 +73,7 @@ interface GTDContextType {
   // Auth & Sync State
   user: GoogleUser | null;
   isAuthLoading: boolean;
+  isAuthHydrating: boolean;
   authError: string | null;
   isGuestMode: boolean;
   isSyncing: boolean;
@@ -85,11 +89,12 @@ interface GTDContextType {
 
   // Sync / Sheet Actions
   signInWithGoogle: (promptConsent?: boolean) => Promise<void>;
+  reconnectGoogle: () => Promise<boolean>;
   signOut: () => void;
   continueAsGuest: () => void;
-  syncNow: () => Promise<void>;
+  syncNow: (options?: { interactive?: boolean }) => Promise<void>;
   reloadFromSheet: () => Promise<void>;
-  refreshAvailableSheets: () => Promise<void>;
+  refreshAvailableSheets: (customUser?: GoogleUser | null, activeSheetId?: string | null, interactive?: boolean) => Promise<void>;
   switchSpreadsheet: (id: string, title?: string) => Promise<void>;
   createNewSpreadsheet: (title: string) => Promise<void>;
   connectExistingSpreadsheet: (urlOrId: string) => Promise<void>;
@@ -242,6 +247,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Authentication & Guest State
   const [user, setUser] = useState<GoogleUser | null>(() => getStoredGoogleUser());
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(false);
+  const [isAuthHydrating, setIsAuthHydrating] = useState<boolean>(() => Boolean(getStoredGoogleUser()?.isExpired));
   const [authError, setAuthError] = useState<string | null>(null);
   const [isGuestMode, setIsGuestMode] = useState<boolean>(() => {
     return localStorage.getItem('gtd_guest_mode') === 'true';
@@ -854,9 +860,20 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [loadTombstones]);
 
   // Fetch available spreadsheets from Google Drive
-  const refreshAvailableSheets = useCallback(async (customUser?: GoogleUser | null, activeSheetId?: string | null) => {
-    const activeUser = customUser || user;
-    if (!activeUser?.accessToken || activeUser?.isExpired || !isTokenValid(activeUser)) return;
+  const refreshAvailableSheets = useCallback(async (
+    customUser?: GoogleUser | null,
+    activeSheetId?: string | null,
+    interactive = false
+  ) => {
+    let activeUser = customUser || user;
+    if (!activeUser) return;
+    if (!activeUser.accessToken || activeUser.isExpired || !isTokenValid(activeUser)) {
+      if (!interactive) return;
+      const renewed = await ensureValidGoogleSession(true);
+      if (!renewed || !renewed.accessToken || !isTokenValid(renewed)) return;
+      activeUser = renewed;
+      setUser(renewed);
+    }
     const currentId = activeSheetId !== undefined ? activeSheetId : sheetId;
 
     setIsFetchingSheets(true);
@@ -906,7 +923,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } else if (mode === 'cloud') {
       if (user?.accessToken && !user.isExpired) {
         setTimeout(() => {
-          if (syncToSheetRef.current) syncToSheetRef.current();
+          if (syncToSheetRef.current) syncToSheetRef.current({ interactive: false });
         }, 100);
       }
     }
@@ -1014,29 +1031,53 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [projects]);
 
   // Sync to Google Sheets with Safe Multi-Device Conflict Detection
-  const syncToSheetRef = useRef<(() => Promise<void>) | null>(null);
+  const syncToSheetRef = useRef<((options?: { interactive?: boolean }) => Promise<void>) | null>(null);
   const isSyncInProgressRef = useRef<boolean>(false);
 
-  const syncNow = useCallback(async () => {
+  const syncNow = useCallback(async (options?: { interactive?: boolean }) => {
+    const interactive = options?.interactive ?? true;
+
     if (syncModeRef.current === 'offline') {
       await syncToOfflineNow();
       return;
     }
 
-    if (!user || !user.accessToken) {
+    if (!user) {
       return;
     }
 
-    if (user.isExpired || !isTokenValid(user)) {
-      setSyncError('Google session expired. Please re-authenticate to sync.');
-      setAuthError('Your Google session has expired. Click below to reconnect.');
-      setUser((prev) => {
-        if (!prev) return null;
-        const updated = { ...prev, isExpired: true };
-        saveGoogleUser(updated);
-        return updated;
-      });
-      return;
+    let activeUser = user;
+    if (activeUser.isExpired || !isTokenValid(activeUser)) {
+      try {
+        const renewed = await ensureValidGoogleSession(interactive);
+        if (renewed && !renewed.isExpired && isTokenValid(renewed)) {
+          activeUser = renewed;
+          setUser(renewed);
+          setSyncError(null);
+          setAuthError(null);
+        } else {
+          if (!interactive) {
+            setUser((prev) => {
+              if (!prev) return null;
+              const updated = { ...prev, isExpired: true };
+              saveGoogleUser(updated);
+              return updated;
+            });
+          } else {
+            setSyncError('Google sync paused. Click Resume Sync to reconnect.');
+            setAuthError('Please reconnect your Google account to resume syncing.');
+          }
+          return;
+        }
+      } catch (err: any) {
+        if (err?.isCancellation) {
+          setAuthError('Sign-in was cancelled. Click Resume Sync whenever you are ready.');
+        } else {
+          setSyncError(err?.message || 'Unable to renew Google session.');
+          setAuthError(err?.message || 'Unable to renew Google session.');
+        }
+        return;
+      }
     }
 
     if (isSyncInProgressRef.current) {
@@ -1053,7 +1094,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       let targetSheetTitle = sheetTitle || DEFAULT_SPREADSHEET_TITLE;
 
       if (!targetSheetId) {
-        const sheetMeta = await findOrCreateGTDSpreadsheet(user.accessToken, user.email);
+        const sheetMeta = await findOrCreateGTDSpreadsheet(activeUser.accessToken, activeUser.email);
         targetSheetId = sheetMeta.spreadsheetId;
         targetSheetTitle = sheetMeta.title;
         setSheetId(sheetMeta.spreadsheetId);
@@ -1076,7 +1117,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         payloadData.reviews.length !== rawLocal.reviews.length;
 
       // 1. Fetch remote dataset from Google Sheet
-      const remoteDataset = await fetchGTDDataFromSheet(user.accessToken, targetSheetId);
+      const remoteDataset = await fetchGTDDataFromSheet(activeUser.accessToken, targetSheetId);
 
       if (remoteDataset && remoteDataset.sheetExists) {
         // 2. Intelligent merge of remote sheet data with local dataset
@@ -1247,9 +1288,9 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       // 3. Write unified data to the sheet in the background
       const res = await saveGTDDataToSheet(
-        user.accessToken, 
+        activeUser.accessToken, 
         targetSheetId, 
-        user.email, 
+        activeUser.email, 
         payloadData, 
         targetSheetTitle
       );
@@ -1263,7 +1304,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (debounceTimer.current) clearTimeout(debounceTimer.current);
         debounceTimer.current = setTimeout(() => {
           if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-            syncToSheetRef.current();
+            syncToSheetRef.current({ interactive: false });
           }
         }, 2500);
       }
@@ -1279,11 +1320,11 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         err?.message?.includes('invalid authentication credentials');
 
       if (isAuthProblem) {
-        setSyncError('Google session expired. Click to re-authenticate.');
-        setAuthError('Your Google session has expired. Please re-authenticate to continue syncing to Google Sheets.');
+        setSyncError('Google sync paused. Click Resume Sync to reconnect.');
+        setAuthError('Your Google session needs a quick refresh to resume syncing.');
         setUser((prev) => {
           if (!prev) return null;
-          const updated = { ...prev, isExpired: true };
+          const updated = { ...prev, accessToken: '', isExpired: true };
           saveGoogleUser(updated);
           return updated;
         });
@@ -1329,7 +1370,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     debounceTimer.current = setTimeout(() => {
       if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-        syncToSheetRef.current();
+        syncToSheetRef.current({ interactive: false });
       }
     }, 2500);
 
@@ -1347,7 +1388,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     hasPerformedStartupSync.current = true;
     const timer = setTimeout(() => {
       if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-        syncToSheetRef.current();
+        syncToSheetRef.current({ interactive: false });
       }
     }, 600);
 
@@ -1379,7 +1420,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             // If remote sheet was synced from another device more recently than this device's last sync
             if (remoteTime > localTime) {
               if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-                await syncToSheetRef.current();
+                await syncToSheetRef.current({ interactive: false });
               }
             }
           }
@@ -1392,7 +1433,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     // Full periodic sync fallback every 3 minutes (catches external edits even if Meta was unchanged)
     const fullFallbackInterval = setInterval(() => {
       if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-        syncToSheetRef.current();
+        syncToSheetRef.current({ interactive: false });
       }
     }, 180000);
 
@@ -1407,7 +1448,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // If at least 15 seconds have elapsed since last sync, pull new changes
       if (now - lastSync > 15000) {
         if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-          syncToSheetRef.current();
+          syncToSheetRef.current({ interactive: false });
         }
       }
     };
@@ -1415,7 +1456,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     // Online event handler: sync as soon as network returns
     const handleOnline = () => {
       if (syncToSheetRef.current && !isSyncInProgressRef.current) {
-        syncToSheetRef.current();
+        syncToSheetRef.current({ interactive: false });
       }
     };
 
@@ -1494,7 +1535,9 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Switch Active Spreadsheet (replaces app state unconditionally with chosen sheet's contents)
   const switchSpreadsheet = useCallback(async (newSheetId: string, customTitle?: string) => {
-    if (!user?.accessToken || user?.isExpired || !isTokenValid(user)) return;
+    const activeUser = await ensureValidGoogleSession(true);
+    if (!activeUser?.accessToken || activeUser?.isExpired || !isTokenValid(activeUser)) return;
+    if (activeUser !== user) setUser(activeUser);
 
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
@@ -1505,20 +1548,20 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setSyncError(null);
 
     try {
-      const details = await getSpreadsheetDetails(user.accessToken, newSheetId);
+      const details = await getSpreadsheetDetails(activeUser.accessToken, newSheetId);
       const chosenTitle = customTitle || details.title || DEFAULT_SPREADSHEET_TITLE;
 
       // Ensure GTD tabs exist
-      await setupGTDSheetsStructure(user.accessToken, newSheetId, user.email, details.sheets);
+      await setupGTDSheetsStructure(activeUser.accessToken, newSheetId, activeUser.email, details.sheets);
 
       // Load exact data from the chosen sheet (empty arrays if tabs are empty)
-      const sheetData = await fetchGTDDataFromSheet(user.accessToken, newSheetId);
+      const sheetData = await fetchGTDDataFromSheet(activeUser.accessToken, newSheetId);
       const syncedAt = sheetData?.lastSyncedAt
         ? new Date(Math.max(new Date(sheetData.lastSyncedAt).getTime(), Date.now()))
         : new Date();
 
       applyRemoteDataset(
-        user.email,
+        activeUser.email,
         newSheetId,
         chosenTitle,
         details.url,
@@ -1531,7 +1574,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         syncedAt
       );
 
-      await refreshAvailableSheets(user, newSheetId);
+      await refreshAvailableSheets(activeUser, newSheetId);
     } catch (err: any) {
       console.error('Error switching spreadsheet:', err);
       setSyncError(err.message || 'Failed to switch spreadsheet');
@@ -1543,7 +1586,9 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Create a brand new named Google Spreadsheet
   const createNewSpreadsheet = useCallback(async (title: string) => {
-    if (!user?.accessToken || user?.isExpired || !isTokenValid(user)) return;
+    const activeUser = await ensureValidGoogleSession(true);
+    if (!activeUser?.accessToken || activeUser?.isExpired || !isTokenValid(activeUser)) return;
+    if (activeUser !== user) setUser(activeUser);
 
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
@@ -1554,7 +1599,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setSyncError(null);
 
     try {
-      const created = await createNamedGTDSpreadsheet(user.accessToken, title, user.email);
+      const created = await createNamedGTDSpreadsheet(activeUser.accessToken, title, activeUser.email);
 
       // Strip any sample items so both the sheet and app state stay clean
       const sanitized = sanitizeDatasetForSheet({
@@ -1565,15 +1610,15 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
 
       const res = await saveGTDDataToSheet(
-        user.accessToken,
+        activeUser.accessToken,
         created.spreadsheetId,
-        user.email,
+        activeUser.email,
         sanitized,
         created.title
       );
 
       applyRemoteDataset(
-        user.email,
+        activeUser.email,
         created.spreadsheetId,
         created.title,
         created.spreadsheetUrl,
@@ -1581,7 +1626,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         new Date(res.syncedAt)
       );
 
-      await refreshAvailableSheets(user, created.spreadsheetId);
+      await refreshAvailableSheets(activeUser, created.spreadsheetId);
     } catch (err: any) {
       console.error('Error creating spreadsheet:', err);
       setSyncError(err.message || 'Failed to create new spreadsheet');
@@ -1722,11 +1767,11 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         err?.message?.includes('invalid authentication credentials');
 
       if (isAuthProblem) {
-        setSyncError('Google session expired. Click to re-authenticate.');
-        setAuthError('Your Google session has expired. Please re-authenticate to connect your Google Sheet.');
+        setSyncError('Google sync paused. Click Resume Sync to reconnect.');
+        setAuthError('Your Google session needs a quick refresh to connect your Google Sheet.');
         setUser((prev) => {
           if (!prev) return null;
-          const updated = { ...prev, isExpired: true };
+          const updated = { ...prev, accessToken: '', isExpired: true };
           saveGoogleUser(updated);
           return updated;
         });
@@ -1741,8 +1786,10 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Explicit force reload from Google Sheet button handler
   const reloadFromSheet = useCallback(async () => {
-    if (!user?.accessToken || user?.isExpired || !isTokenValid(user)) return;
-    await loadSheetForUser(user, { forceReplace: true });
+    const activeUser = await ensureValidGoogleSession(true);
+    if (!activeUser?.accessToken || activeUser?.isExpired || !isTokenValid(activeUser)) return;
+    if (activeUser !== user) setUser(activeUser);
+    await loadSheetForUser(activeUser, { forceReplace: true });
   }, [user, loadSheetForUser]);
 
   // Sign in with Google
@@ -1794,6 +1841,98 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setIsAuthLoading(false);
     }
   };
+
+  // 1-click reconnect without closing modal or forcing consent screen
+  const reconnectGoogle = async (): Promise<boolean> => {
+    setIsAuthLoading(true);
+    setAuthError(null);
+    setSyncError(null);
+    try {
+      const loggedUser = await requestGoogleLogin(false);
+      hasPerformedStartupSync.current = true;
+      syncModeRef.current = 'cloud';
+      setSyncModeState('cloud');
+      localStorage.setItem('gtd_sync_mode', 'cloud');
+      setUser(loggedUser);
+      setIsGuestMode(false);
+      localStorage.removeItem('gtd_guest_mode');
+
+      const partition = loadUserPartition(loggedUser.email);
+      await loadSheetForUser(loggedUser, {
+        overrideSheetId: partition.sheetId,
+        overrideSheetTitle: partition.sheetTitle,
+        overrideLastSyncTime: partition.lastSyncTime,
+        overrideLocalData: {
+          horizons: partition.horizons,
+          projects: partition.projects,
+          actions: partition.actions,
+          reviews: partition.reviews,
+        },
+        hasSavedData: partition.hasSavedData,
+      });
+      return true;
+    } catch (err: any) {
+      if (err?.isCancellation) {
+        setAuthError('Sign-in cancelled. Click Resume Sync whenever you are ready.');
+      } else {
+        setAuthError(err?.message || 'Unable to reconnect with Google');
+      }
+      return false;
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  // Hydrate active token from Service Worker RAM or open tabs on mount & listen for cross-tab auth changes
+  useEffect(() => {
+    let mounted = true;
+    const stored = getStoredGoogleUser();
+
+    if (stored && stored.isExpired) {
+      hydrateGoogleSession()
+        .then((hydrated) => {
+          if (!mounted) return;
+          if (hydrated && !hydrated.isExpired && isTokenValid(hydrated)) {
+            setUser(hydrated);
+            setSyncError(null);
+            setAuthError(null);
+          }
+        })
+        .finally(() => {
+          if (mounted) setIsAuthHydrating(false);
+        });
+    } else {
+      setIsAuthHydrating(false);
+    }
+
+    const unsubscribe = subscribeToAuthBroadcast({
+      onTokenUpdated: (updatedUser) => {
+        if (!mounted) return;
+        setUser(updatedUser);
+        setSyncError(null);
+        setAuthError(null);
+        setIsAuthHydrating(false);
+      },
+      onSignedOut: () => {
+        if (!mounted) return;
+        hasPerformedStartupSync.current = false;
+        setUser(null);
+        setSheetId(null);
+        setSheetTitle(DEFAULT_SPREADSHEET_TITLE);
+        setSheetUrl(null);
+        setLastSyncTime(null);
+        setSyncConflictNotice(null);
+        setSyncError(null);
+        setIsGuestMode(true);
+        loadUserPartition();
+      },
+    });
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [loadUserPartition]);
 
   const signOut = () => {
     if (debounceTimer.current) {
@@ -2328,6 +2467,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       value={{
         user,
         isAuthLoading,
+        isAuthHydrating,
         authError,
         isGuestMode,
         isSyncing,
@@ -2341,6 +2481,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         autoSyncEnabled,
         syncConflictNotice,
         signInWithGoogle,
+        reconnectGoogle,
         signOut,
         continueAsGuest,
         syncNow,

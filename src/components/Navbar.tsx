@@ -35,12 +35,15 @@ import { trackButtonClick, trackSyncEvent } from '../services/analytics';
 export const Navbar: React.FC = () => {
   const {
     user,
+    isAuthLoading,
+    isAuthHydrating,
     isSyncing,
     lastSyncTime,
     sheetUrl,
     setAuthModalOpen,
     setInstallModalOpen,
     syncNow,
+    reconnectGoogle,
     signOut,
     activeTab,
     setActiveTab,
@@ -223,6 +226,22 @@ export const Navbar: React.FC = () => {
               <Plus className="w-4 h-4 stroke-[2.5]" />
             </button>
 
+            {/* 1-Click Resume Sync Pill (only shown after hydration confirms token needs renewal) */}
+            {user && user.isExpired && !isAuthHydrating && (
+              <button
+                onClick={() => {
+                  trackButtonClick('navbar_resume_sync', 'navbar');
+                  reconnectGoogle();
+                }}
+                disabled={isAuthLoading}
+                title="Resume automatic Google Sheets synchronization"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 bg-amber-950/60 hover:bg-amber-900/70 border border-amber-700/60 rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <RefreshCw className={`w-3 h-3 text-amber-400 ${isAuthLoading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{isAuthLoading ? 'Resuming...' : 'Resume Sync'}</span>
+              </button>
+            )}
+
             {/* User & Settings Dropdown Menu */}
             <div className="relative">
               <button
@@ -235,11 +254,11 @@ export const Navbar: React.FC = () => {
                     <img
                       src={user.picture}
                       alt={user.name}
-                      className={`w-5 h-5 rounded-full border ${user.isExpired ? 'border-amber-400' : 'border-[#C5A47E]'}`}
+                      className={`w-5 h-5 rounded-full border ${user.isExpired && !isAuthHydrating ? 'border-amber-400' : 'border-[#C5A47E]'}`}
                       referrerPolicy="no-referrer"
                     />
                     <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-black ${
-                      user.isExpired ? 'bg-amber-400' : isSyncing ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+                      user.isExpired && !isAuthHydrating ? 'bg-amber-400' : isSyncing ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
                     }`} />
                   </div>
                 ) : (
@@ -262,9 +281,9 @@ export const Navbar: React.FC = () => {
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-white truncate">{user.name}</span>
-                            {user.isExpired ? (
+                            {user.isExpired && !isAuthHydrating ? (
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800 font-mono">
-                                Expired
+                                Paused
                               </span>
                             ) : (
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">
@@ -292,17 +311,18 @@ export const Navbar: React.FC = () => {
                       )}
                     </div>
 
-                    {/* Expired Session Reconnect Trigger */}
-                    {user?.isExpired && (
+                    {/* Paused Session 1-Click Reconnect Trigger */}
+                    {user?.isExpired && !isAuthHydrating && (
                       <button
                         onClick={() => {
-                          setAuthModalOpen(true);
                           setMenuOpen(false);
+                          reconnectGoogle();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 text-left font-semibold border-b border-amber-800/40 cursor-pointer"
+                        disabled={isAuthLoading}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 text-left font-semibold border-b border-amber-800/40 cursor-pointer disabled:opacity-50"
                       >
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Session Expired • Reconnect</span>
+                        <RefreshCw className={`w-4 h-4 text-amber-400 shrink-0 ${isAuthLoading ? 'animate-spin' : ''}`} />
+                        <span>Sync Paused • Click to Resume</span>
                       </button>
                     )}
 

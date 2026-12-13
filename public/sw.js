@@ -82,9 +82,67 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Listen for skip waiting messages
+// In-memory only OAuth token cache (never persisted to CacheStorage, IndexedDB, or localStorage)
+let memoryAuthSession = null;
+
+// Listen for skip waiting and in-memory auth session relay messages
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (event.origin && event.origin !== self.location.origin) {
+    return;
+  }
+
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+
+  if (data.type === 'CACHE_AUTH_TOKEN') {
+    if (data.accessToken && data.expiresAt && data.email) {
+      memoryAuthSession = {
+        email: String(data.email),
+        accessToken: String(data.accessToken),
+        expiresAt: Number(data.expiresAt) || 0,
+      };
+    }
+    return;
+  }
+
+  if (data.type === 'CLEAR_AUTH_TOKEN') {
+    memoryAuthSession = null;
+    return;
+  }
+
+  if (data.type === 'GET_AUTH_TOKEN') {
+    const replyPort = event.ports && event.ports[0];
+    const matchesEmail =
+      !data.email ||
+      (memoryAuthSession && memoryAuthSession.email === data.email);
+    const isValid =
+      Boolean(memoryAuthSession) &&
+      matchesEmail &&
+      Date.now() < memoryAuthSession.expiresAt - 60000;
+
+    const payload = isValid
+      ? {
+          type: 'AUTH_TOKEN_RESULT',
+          email: memoryAuthSession.email,
+          accessToken: memoryAuthSession.accessToken,
+          expiresAt: memoryAuthSession.expiresAt,
+        }
+      : {
+          type: 'AUTH_TOKEN_RESULT',
+          email: null,
+          accessToken: null,
+          expiresAt: 0,
+        };
+
+    if (replyPort) {
+      replyPort.postMessage(payload);
+    } else if (event.source && typeof event.source.postMessage === 'function') {
+      event.source.postMessage(payload);
+    }
   }
 });
