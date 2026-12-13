@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Brain, Plus, Sparkles, Check, ArrowRight } from 'lucide-react';
 import { useGTD } from '../context/GTDContext';
 import { MIND_SWEEP_TRIGGERS } from '../data/gtdData';
@@ -14,6 +15,20 @@ export const MindSweepModal: React.FC<MindSweepModalProps> = ({ isOpen, onClose 
   const [activeCategory, setActiveCategory] = useState(0);
   const [customInput, setCustomInput] = useState('');
   const [addedTriggerMap, setAddedTriggerMap] = useState<{ [trigger: string]: string }>({});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -80,12 +95,20 @@ export const MindSweepModal: React.FC<MindSweepModalProps> = ({ isOpen, onClose 
   // Derive captured count directly from number of active swept items
   const capturedCount = Object.keys(addedTriggerMap).length;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] my-auto flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
-        <div className="p-6 border-b border-[#262626] bg-[#141414] text-white flex items-center justify-between">
+        <div className="p-4 sm:p-6 border-b border-[#262626] bg-[#141414] text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-[#C5A47E]/10 text-[#C5A47E] border border-[#C5A47E]/20">
               <Brain className="w-5 h-5" />
@@ -118,7 +141,7 @@ export const MindSweepModal: React.FC<MindSweepModalProps> = ({ isOpen, onClose 
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-6 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-6 space-y-6 overflow-y-auto overscroll-contain flex-1 min-h-0">
           
           {/* Quick sweep input */}
           <form onSubmit={handleCustomCapture} className="flex gap-2">
@@ -197,7 +220,7 @@ export const MindSweepModal: React.FC<MindSweepModalProps> = ({ isOpen, onClose 
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[#262626] bg-[#141414] flex items-center justify-between text-xs">
+        <div className="p-3.5 sm:p-4 border-t border-[#262626] bg-[#141414] flex items-center justify-between gap-2 text-xs shrink-0">
           <span className="text-gray-400 font-medium">
             Items added will be placed in your GTD Inbox ready for clarifying.
           </span>
@@ -206,7 +229,7 @@ export const MindSweepModal: React.FC<MindSweepModalProps> = ({ isOpen, onClose 
               trackButtonClick('mind_sweep_done', 'mind_sweep_modal', { swept_count: capturedCount });
               onClose();
             }}
-            className="px-5 py-2 bg-[#C5A47E] text-black rounded-xl font-bold shadow-xs hover:bg-[#b8946e] cursor-pointer transition-colors"
+            className="px-5 py-2 bg-[#C5A47E] text-black rounded-xl font-bold shadow-xs hover:bg-[#b8946e] cursor-pointer transition-colors shrink-0"
           >
             Done Sweeping
           </button>
@@ -215,4 +238,6 @@ export const MindSweepModal: React.FC<MindSweepModalProps> = ({ isOpen, onClose 
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

@@ -90,9 +90,11 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
   const [groupByProject, setGroupByProject] = useState<boolean>(true);
   const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(new Set());
 
-  // Quick action bar inputs
+  // Quick action bar inputs (hidden by default)
+  const [isAddActionOpen, setIsAddActionOpen] = useState<boolean>(false);
   const [newTitle, setNewTitle] = useState('');
   const [newTags, setNewTags] = useState<string[]>([]);
+  const [tagInputKey, setTagInputKey] = useState<number>(0);
   const [newProjectId, setNewProjectId] = useState<string>('');
   const [isRecurring, setIsRecurring] = useState<boolean>(false);
   const [recurrenceCount, setRecurrenceCount] = useState<number>(3);
@@ -130,7 +132,9 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
 
     setNewTitle('');
     setNewTags([]);
+    setTagInputKey((k) => k + 1);
     setIsRecurring(false);
+    setIsAddActionOpen(false);
   };
 
   // Filtered Actions
@@ -456,16 +460,23 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
           </div>
 
           <button
+            type="button"
             onClick={() => {
-              trackButtonClick('actions_quick_capture', 'actions_header');
-              setQuickCaptureOpen(true);
+              trackButtonClick('actions_add_action_toggle', 'actions_header', { open: !isAddActionOpen });
+              if (subTab !== 'actions') {
+                setSubTab('actions');
+                setActiveTab('actions');
+                setIsAddActionOpen(true);
+              } else {
+                setIsAddActionOpen((prev) => !prev);
+              }
             }}
             className="px-3 py-1.5 bg-[#C5A47E] hover:bg-[#b8946e] active:bg-[#a8845e] text-black text-xs font-bold rounded-lg shadow-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-auto"
-            title="Quick Capture (Inbox)"
-            aria-label="Quick Capture"
+            title="Add Action"
+            aria-label="Add Action"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Quick Capture</span>
+            <span>Add Action</span>
           </button>
         </div>
 
@@ -561,15 +572,33 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
       {subTab === 'actions' && (
         <div className="space-y-6">
           
-          {/* Quick Add Action Top Bar */}
+          {/* Quick Add Action Top Bar (hidden by default) */}
+          {isAddActionOpen && (
           <form
             onSubmit={handleCreateAction}
-            className="bg-[#141414] rounded-2xl border border-[#262626] p-4 shadow-md space-y-3"
+            className="bg-[#141414] rounded-2xl border border-[#262626] p-4 shadow-md space-y-3 animate-fadeIn"
           >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#C5A47E] uppercase tracking-wider flex items-center gap-1.5">
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Action</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsAddActionOpen(false)}
+                className="p-1 text-gray-400 hover:text-white hover:bg-[#1E1E1E] rounded-lg transition-colors cursor-pointer"
+                title="Close Add Action"
+                aria-label="Close Add Action"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 required
+                autoFocus
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Capture immediate next action or recurring routine... (e.g. 3x a week workout, Call dentist)"
@@ -585,6 +614,7 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
 
             <div className="pt-1">
               <TagInput
+                key={tagInputKey}
                 tags={newTags}
                 onChange={setNewTags}
                 suggestedTags={allTags}
@@ -689,6 +719,7 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
               </div>
             )}
           </form>
+          )}
 
           {/* Actions Toolbar: Search, Filter Toggle, Grouping, and Counts */}
           <div className="space-y-2.5">
@@ -1178,6 +1209,7 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setNewProjectId(group.project!.id);
+                                setIsAddActionOpen(true);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
                               className="p-1 text-gray-400 hover:text-[#C5A47E] hover:bg-[#242424] rounded transition-colors cursor-pointer"

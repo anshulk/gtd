@@ -15,18 +15,17 @@ import {
 import { useGTD } from '../context/GTDContext';
 import { GTDProject, GTDAction } from '../types/gtd';
 import { isProjectStalled } from '../utils/projectUtils';
-import { trackButtonClick } from '../services/analytics';
+import { trackButtonClick, trackProjectEvent } from '../services/analytics';
+import { ConfirmProjectCompleteModal } from './ConfirmProjectCompleteModal';
 
 interface ProjectCardProps {
   project: GTDProject;
-  onEditProject: (project: GTDProject, e: React.MouseEvent) => void;
   onDeleteProject: (project: GTDProject) => void;
   onEditAction: (action: GTDAction) => void;
 }
 
 export const ProjectCard: React.FC<ProjectCardProps> = ({
   project,
-  onEditProject,
   onDeleteProject,
   onEditAction,
 }) => {
@@ -35,11 +34,13 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
     horizonItems = [],
     setSelectedProjectId,
     toggleActionComplete,
+    toggleProjectStatus,
     logRecurringCompletion,
     addAction,
   } = useGTD();
 
   const [quickConfirm, setQuickConfirm] = useState(false);
+  const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
   const [inlineAction, setInlineAction] = useState('');
   const [isAddingAction, setIsAddingAction] = useState(false);
 
@@ -70,6 +71,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
   };
 
   return (
+    <>
     <div
       onClick={() => {
         trackButtonClick('project_card_open_detail', 'project_card', { project_id: project.id });
@@ -140,13 +142,30 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
                 <button
                   type="button"
                   onClick={(e) => {
-                    trackButtonClick('project_card_edit_project', 'project_card', { project_id: project.id });
-                    onEditProject(project, e);
+                    e.stopPropagation();
+                    if (project.status === 'completed') {
+                      trackButtonClick('project_card_reopen', 'project_card', {
+                        project_id: project.id,
+                        next_status: 'active',
+                      });
+                      trackProjectEvent('status_change', { id: project.id, status: 'active' });
+                      toggleProjectStatus(project.id, 'active');
+                    } else {
+                      trackButtonClick('project_card_complete_prompt', 'project_card', {
+                        project_id: project.id,
+                      });
+                      setShowCompleteConfirm(true);
+                    }
                   }}
-                  className="p-1.5 text-gray-500 hover:text-[#C5A47E] hover:bg-[#1E1E1E] rounded-lg cursor-pointer transition-colors"
-                  title="Edit project"
+                  className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                    project.status === 'completed'
+                      ? 'text-emerald-400 bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-800/50'
+                      : 'text-gray-500 hover:text-emerald-400 hover:bg-emerald-950/40'
+                  }`}
+                  title={project.status === 'completed' ? 'Reopen project' : 'Complete project'}
+                  aria-label={project.status === 'completed' ? 'Reopen project' : 'Complete project'}
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
+                  <Check className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
@@ -441,5 +460,18 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
       </div>
 
     </div>
+
+    <ConfirmProjectCompleteModal
+      isOpen={showCompleteConfirm}
+      onClose={() => setShowCompleteConfirm(false)}
+      onConfirm={() => {
+        trackButtonClick('project_card_complete_confirm', 'project_card', { project_id: project.id });
+        trackProjectEvent('status_change', { id: project.id, status: 'completed' });
+        toggleProjectStatus(project.id, 'completed');
+      }}
+      projectTitle={project.title}
+      remainingActionsCount={projectActions.filter((a) => !a.completed).length}
+    />
+    </>
   );
 };

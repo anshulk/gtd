@@ -40,6 +40,7 @@ import { getHorizonItemDomain, getProjectInheritedDomain } from '../utils/domain
 import { ProjectModal } from './ProjectModal';
 import { ActionEditModal } from './ActionEditModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { ConfirmProjectCompleteModal } from './ConfirmProjectCompleteModal';
 
 interface HorizonsMapProps {
   onOpenAddModal: (level: HorizonLevel, parentId?: string) => void;
@@ -82,6 +83,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
     setSelectedProjectId,
     setQuickCaptureOpen,
     toggleActionComplete,
+    toggleProjectStatus,
     deleteProject,
     addAction,
   } = useGTD();
@@ -134,7 +136,6 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
 
   // Project / Action Modals
   const [projectModalOpen, setProjectModalOpen] = useState(false);
-  const [projectToEdit, setProjectToEdit] = useState<GTDProject | null>(null);
   const [defaultAreaForProject, setDefaultAreaForProject] = useState<string | undefined>(undefined);
   const [defaultGoalForProject, setDefaultGoalForProject] = useState<string | undefined>(undefined);
 
@@ -145,8 +146,9 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
   // Quick Action Input State per Project (for in-place addition)
   const [quickActionInput, setQuickActionInput] = useState<{ projectId: string; title: string } | null>(null);
 
-  // Delete project confirmation
+  // Delete / Complete project confirmation
   const [projectToDelete, setProjectToDelete] = useState<GTDProject | null>(null);
+  const [projectToComplete, setProjectToComplete] = useState<GTDProject | null>(null);
 
   const toggleCollapse = (id: string) => {
     if (externalToggleCollapse) {
@@ -318,7 +320,6 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
 
   // Handler for adding a new project
   const handleOpenAddProject = (areaId?: string, goalId?: string) => {
-    setProjectToEdit(null);
     setDefaultAreaForProject(areaId);
     setDefaultGoalForProject(goalId);
     setProjectModalOpen(true);
@@ -1937,11 +1938,11 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                                 key={project.id}
                                                                 className="bg-[#121212] rounded-lg sm:rounded-xl border border-amber-950/60 p-2 sm:p-3 relative shadow-xs"
                                                               >
-                                                                {/* Project Node Card Header (Clickable blank space toggles collapse) */}
+                                                                {/* Project Node Card Header (Click to open Project Modal) */}
                                                                 <div 
-                                                                  onClick={() => toggleCollapse(project.id)}
+                                                                  onClick={() => setSelectedProjectId(project.id)}
                                                                   className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 cursor-pointer select-none group/projheader hover:bg-white/[0.02] -m-2 sm:-m-3 p-2 sm:p-3 mb-0 rounded-lg sm:rounded-xl transition-colors"
-                                                                  title="Click header blank space to expand / collapse Project Actions"
+                                                                  title="Click to open project details"
                                                                 >
                                                                   <div className="space-y-0.5 sm:space-y-1">
                                                                     <div className="flex items-center gap-1.5 sm:gap-2">
@@ -1983,13 +1984,21 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                                       <button
                                                                         onClick={(e) => {
                                                                           e.stopPropagation();
-                                                                          setProjectToEdit(project);
-                                                                          setProjectModalOpen(true);
+                                                                          if (project.status === 'completed') {
+                                                                            toggleProjectStatus(project.id, 'active');
+                                                                          } else {
+                                                                            setProjectToComplete(project);
+                                                                          }
                                                                         }}
-                                                                        className="p-1 text-gray-400 hover:text-amber-300 rounded cursor-pointer"
-                                                                        title="Edit Project"
+                                                                        className={`p-1 rounded cursor-pointer transition-colors ${
+                                                                          project.status === 'completed'
+                                                                            ? 'text-emerald-400 bg-emerald-950/50'
+                                                                            : 'text-gray-400 hover:text-emerald-400'
+                                                                        }`}
+                                                                        title={project.status === 'completed' ? 'Reopen Project' : 'Complete Project'}
+                                                                        aria-label={project.status === 'completed' ? 'Reopen Project' : 'Complete Project'}
                                                                       >
-                                                                        <Edit3 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                                                                        <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                                                                       </button>
 
                                                                       <button
@@ -2135,11 +2144,11 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                         key={project.id}
                                                         className="bg-[#141414] rounded-lg sm:rounded-xl border border-amber-950/60 p-2 sm:p-3 relative shadow-xs"
                                                       >
-                                                        {/* Project Card Header (Clickable blank space toggles collapse) */}
+                                                        {/* Project Card Header (Click to open Project Modal) */}
                                                         <div 
-                                                          onClick={() => toggleCollapse(project.id)}
+                                                          onClick={() => setSelectedProjectId(project.id)}
                                                           className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 cursor-pointer select-none group/projheader hover:bg-white/[0.02] -m-2 sm:-m-3 p-2 sm:p-3 mb-0 rounded-lg sm:rounded-xl transition-colors"
-                                                          title="Click header blank space to expand / collapse Project Actions"
+                                                          title="Click to open project details"
                                                         >
                                                           <div className="space-y-0.5 sm:space-y-1">
                                                             <div className="flex items-center gap-1.5 sm:gap-2">
@@ -2181,13 +2190,21 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                                                               <button
                                                                 onClick={(e) => {
                                                                   e.stopPropagation();
-                                                                  setProjectToEdit(project);
-                                                                  setProjectModalOpen(true);
+                                                                  if (project.status === 'completed') {
+                                                                    toggleProjectStatus(project.id, 'active');
+                                                                  } else {
+                                                                    setProjectToComplete(project);
+                                                                  }
                                                                 }}
-                                                                className="p-1 text-gray-400 hover:text-amber-300 rounded cursor-pointer"
-                                                                title="Edit Project"
+                                                                className={`p-1 rounded cursor-pointer transition-colors ${
+                                                                  project.status === 'completed'
+                                                                    ? 'text-emerald-400 bg-emerald-950/50'
+                                                                    : 'text-gray-400 hover:text-emerald-400'
+                                                                }`}
+                                                                title={project.status === 'completed' ? 'Reopen Project' : 'Complete Project'}
+                                                                aria-label={project.status === 'completed' ? 'Reopen Project' : 'Complete Project'}
                                                               >
-                                                                <Edit3 className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                                                                <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                                                               </button>
 
                                                               <button
@@ -2909,7 +2926,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                         data-cascade-id={proj.id}
                         onMouseEnter={() => setHoveredCascadeItemId(proj.id)}
                         onMouseLeave={() => setHoveredCascadeItemId(null)}
-                        onClick={() => handleCascadeItemClick(proj.id, 'project')}
+                        onClick={() => setSelectedProjectId(proj.id)}
                         className={'rounded-2xl p-3.5 space-y-2 cursor-pointer transition-all duration-200 relative z-20 ' + (
                           isSelected
                             ? 'bg-[#1e1710] border-2 border-amber-500 shadow-lg shadow-amber-500/20 ring-2 ring-amber-500/30'
@@ -2919,7 +2936,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                             ? 'bg-[#18120c] border-2 border-amber-500/80 shadow-xs'
                             : 'bg-[#141414] border border-[#262626] hover:border-amber-700/60'
                         )}
-                        title={isSelected ? 'Click to unselect / show all' : 'Click to isolate actions'}
+                        title="Click to open project details"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -2930,6 +2947,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                           </div>
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                             <button
+                              type="button"
                               onClick={() => setQuickActionInput({ projectId: proj.id, title: '' })}
                               className="group/btn px-1.5 py-0.5 rounded-md bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-800/50 hover:border-emerald-600 text-emerald-300 font-mono text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                               title="Add Next Action to this Project"
@@ -2940,31 +2958,45 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
                               <Plus className="w-2.5 h-2.5 opacity-80 group-hover/btn:opacity-100 group-hover/btn:scale-110 transition-transform shrink-0" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => {
-                                setProjectToEdit(proj);
-                                setProjectModalOpen(true);
+                                if (proj.status === 'completed') {
+                                  toggleProjectStatus(proj.id, 'active');
+                                } else {
+                                  setProjectToComplete(proj);
+                                }
                               }}
-                              className="p-1 text-gray-400 hover:text-white rounded transition-colors cursor-pointer"
-                              title="Edit Project"
+                              className={`p-1 rounded transition-colors cursor-pointer ${
+                                proj.status === 'completed'
+                                  ? 'text-emerald-400 bg-emerald-950/50 hover:bg-emerald-900/60'
+                                  : 'text-gray-400 hover:text-emerald-400'
+                              }`}
+                              title={proj.status === 'completed' ? 'Reopen Project' : 'Complete Project'}
+                              aria-label={proj.status === 'completed' ? 'Reopen Project' : 'Complete Project'}
                             >
-                              <Edit3 className="w-3 h-3" />
+                              <Check className="w-3 h-3" />
                             </button>
                             <button
+                              type="button"
                               onClick={() => setProjectToDelete(proj)}
                               className="p-1 text-gray-400 hover:text-rose-400 rounded transition-colors cursor-pointer"
                               title="Delete Project"
+                              aria-label="Delete Project"
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
                             <button
-                              onClick={() => {
-                                setSelectedProjectId(proj.id);
-                                setActiveTab('projects');
-                              }}
-                              className="p-1 text-gray-400 hover:text-amber-300 rounded transition-colors cursor-pointer"
-                              title="Go to Project view"
+                              type="button"
+                              onClick={() => handleCascadeItemClick(proj.id, 'project')}
+                              className={`p-1 rounded transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'text-amber-300 bg-amber-950/60'
+                                  : 'text-gray-400 hover:text-amber-300'
+                              }`}
+                              title={isSelected ? 'Show all cascade links' : 'Isolate cascade connections'}
+                              aria-label={isSelected ? 'Show all cascade links' : 'Isolate cascade connections'}
                             >
-                              <ArrowRight className="w-3.5 h-3.5" />
+                              <GitBranch className="w-3 h-3" />
                             </button>
                           </div>
                         </div>
@@ -3066,14 +3098,10 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         </div>
       )}
 
-      {/* Project Modal */}
+      {/* Create Project Modal */}
       <ProjectModal
         isOpen={projectModalOpen}
-        onClose={() => {
-          setProjectModalOpen(false);
-          setProjectToEdit(null);
-        }}
-        projectToEdit={projectToEdit}
+        onClose={() => setProjectModalOpen(false)}
         defaultAreaId={defaultAreaForProject}
         defaultGoalId={defaultGoalForProject}
       />
@@ -3081,11 +3109,29 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
       {/* Action Edit Modal */}
       <ActionEditModal
         action={actionToEdit}
-        isOpen={actionModalOpen}
+        isOpen={Boolean(actionToEdit) && actionModalOpen}
         onClose={() => {
           setActionModalOpen(false);
           setActionToEdit(null);
         }}
+      />
+
+      {/* Confirm Complete Project Modal */}
+      <ConfirmProjectCompleteModal
+        isOpen={!!projectToComplete}
+        onClose={() => setProjectToComplete(null)}
+        onConfirm={() => {
+          if (projectToComplete) {
+            toggleProjectStatus(projectToComplete.id, 'completed');
+            setProjectToComplete(null);
+          }
+        }}
+        projectTitle={projectToComplete?.title || ''}
+        remainingActionsCount={
+          projectToComplete
+            ? actions.filter((a) => a.projectId === projectToComplete.id && !a.completed).length
+            : 0
+        }
       />
 
       {/* Confirm Delete Project Modal */}

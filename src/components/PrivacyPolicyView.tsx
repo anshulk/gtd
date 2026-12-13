@@ -43,7 +43,7 @@ const SECTIONS: PolicySection[] = [
   { id: 'local-first', title: '2. Local-First Storage Architecture', icon: <Database className="w-4 h-4 text-[#C5A47E]" /> },
   { id: 'google-api', title: '3. Google OAuth & Sheets Integration', badge: 'Critical', icon: <FileSpreadsheet className="w-4 h-4 text-[#C5A47E]" /> },
   { id: 'limited-use', title: '4. Google API Limited Use Compliance', badge: 'Official', icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
-  { id: 'ai-processing', title: '5. Artificial Intelligence & Gemini API', icon: <Cpu className="w-4 h-4 text-[#C5A47E]" /> },
+  { id: 'ai-processing', title: '5. Client-Side Processing (No AI Sharing)', icon: <Cpu className="w-4 h-4 text-[#C5A47E]" /> },
   { id: 'analytics', title: '6. Analytics & Diagnostic Telemetry', icon: <BarChart3 className="w-4 h-4 text-[#C5A47E]" /> },
   { id: 'file-system', title: '7. Local File System & PWA Offline Sync', icon: <HardDrive className="w-4 h-4 text-[#C5A47E]" /> },
   { id: 'data-retention', title: '8. Data Retention, Export & Deletion Rights', icon: <Download className="w-4 h-4 text-[#C5A47E]" /> },
@@ -132,7 +132,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#2A2318] text-[#C5A47E] border border-[#593E22]">
                 LEGAL & COMPLIANCE
               </span>
-              <span className="text-[11px] text-gray-500 font-mono">Effective: October 2026</span>
+              <span className="text-[11px] text-gray-500 font-mono">Effective: December 2026</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-white font-serif tracking-tight mt-0.5">
               Public Privacy Policy
@@ -289,7 +289,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
           </nav>
 
           <div className="mt-4 pt-3 border-t border-[#262626] text-[11px] text-gray-500 flex items-center justify-between">
-            <span>GTD App v2.4</span>
+            <span>GTD App v2.5</span>
             <a 
               href="mailto:anshulkushwaha1@gmail.com" 
               className="text-[#C5A47E] hover:underline flex items-center gap-1"
@@ -324,7 +324,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
             </div>
             
             <p className="mb-3">
-              Welcome to <strong>Remix GTD App</strong> (&quot;GTD App&quot;, &quot;we&quot;, &quot;our&quot;, or &quot;the Service&quot;), an open-web productivity application implementing David Allen&apos;s celebrated <em>Getting Things Done (GTD)</em> methodology across Horizons of Focus (Ground Actions to 50,000 ft Purpose), active projects, contextual next actions, and weekly review loops.
+              Welcome to <strong>GTD App</strong> (&quot;we&quot;, &quot;our&quot;, or &quot;the Service&quot;), an open-web productivity application implementing David Allen&apos;s celebrated <em>Getting Things Done (GTD)</em> methodology across Horizons of Focus (Ground Actions to 50,000 ft Purpose), active projects, contextual next actions, and weekly review loops.
             </p>
             <p className="mb-3">
               We believe your personal tasks, strategic life goals, and reflective thoughts are fundamentally private and sovereign. Our core architectural tenet is <strong>Local-First Sovereignty</strong>: you retain 100% ownership and custody of your records at all times.
@@ -468,7 +468,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                 Google API Services User Data Policy Compliance Statement:
               </p>
               <p className="italic leading-relaxed">
-                &quot;Remix GTD App&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-[#C5A47E] underline hover:text-white inline-flex items-center gap-1">Google API Services User Data Policy <ExternalLink className="w-3 h-3 inline" /></a>, including the Limited Use requirements.&quot;
+                &quot;GTD App&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="text-[#C5A47E] underline hover:text-white inline-flex items-center gap-1">Google API Services User Data Policy <ExternalLink className="w-3 h-3 inline" /></a>, including the Limited Use requirements.&quot;
               </p>
             </div>
 
@@ -502,7 +502,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                   <Cpu className="w-4 h-4 text-[#C5A47E]" />
                 </div>
                 <h2 className="text-base sm:text-lg font-bold text-white font-serif">
-                  5. Artificial Intelligence & Gemini API Processing
+                  5. Client-Side Processing (No Third-Party AI Sharing)
                 </h2>
               </div>
               <button 
@@ -515,17 +515,14 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
             </div>
 
             <p className="mb-3">
-              The GTD App includes optional assistive features, such as Mind Sweep trigger parsing, next action clarification assistance, and horizon alignment coaching, powered by Google&apos;s Gemini API (<code className="text-[#C5A47E] bg-black/40 px-1 py-0.5 rounded font-mono text-xs">@google/genai</code>).
+              All GTD workflows in GTD App — including Quick Capture, the Clarify Matrix, Mind Sweep trigger lists, Horizons alignment, and Weekly Reviews — execute <strong>100% locally in your browser</strong>.
             </p>
             <ul className="list-disc list-inside space-y-2 text-xs sm:text-sm text-gray-300 pl-1 mb-3">
               <li>
-                <strong>On-Demand Execution:</strong> AI features are triggered only when you explicitly invoke an AI action (e.g., clicking &quot;Clarify with AI&quot; or &quot;Generate Mind Sweep Triggers&quot;).
+                <strong>Zero External AI Sharing:</strong> Your task titles, project outcomes, and reflection notes are never transmitted to external AI or LLM providers.
               </li>
               <li>
-                <strong>Ephemeral Context:</strong> Only the relevant task description or clarification prompt is transmitted to the Gemini API endpoint. Your overall spreadsheet or entire task database is never uploaded as background context.
-              </li>
-              <li>
-                <strong>No Public Model Training:</strong> API requests made through our Google AI Studio integration are subject to Google Cloud enterprise data privacy terms; your personal GTD prompts are not used to train or adjust foundation models.
+                <strong>Local Data Sovereignty:</strong> Records remain in your browser storage and, if you explicitly enable sync, inside your own personal Google Sheet.
               </li>
             </ul>
           </section>
@@ -595,7 +592,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                 <strong>File System Access API:</strong> Supported on modern Chromium browsers, allowing you to link an offline JSON file on your computer hard drive. File handles are held exclusively in your local browser sandbox.
               </li>
               <li>
-                <strong>Progressive Web App (PWA):</strong> Registered via a Service Worker (<code className="text-gray-300 font-mono text-xs bg-black/40 px-1 py-0.5 rounded">/sw.js</code>). The service worker caches static assets locally so you can launch and use the app completely offline without an internet connection.
+                <strong>Progressive Web App (PWA):</strong> Registered via a Service Worker (<code className="text-gray-300 font-mono text-xs bg-black/40 px-1 py-0.5 rounded">./sw.js</code>). The service worker caches static assets locally so you can launch and use the app completely offline without an internet connection.
               </li>
             </ul>
           </section>
@@ -776,7 +773,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               We may revise this Privacy Policy periodically to reflect new features, updated legal mandates, or modifications to Google API policies. Material modifications will be reflected with an updated effective date at the top of this document. Continued use of the application after changes constitute acceptance of the updated policy.
             </p>
             <div className="p-3 bg-[#181818] rounded-lg text-xs font-mono text-gray-400 space-y-1">
-              <div>Version 2.4 — October 2026: Clarified Google API Limited Use and AI prompt isolation disclosures.</div>
+              <div>Version 2.5 — December 2026: Updated app name to GTD App, per-file drive.file scope, and client-side processing disclosure.</div>
               <div>Version 2.0 — January 2026: Added offline file syncing and Google Drive Sheets sync disclosures.</div>
               <div>Version 1.0 — Initial publication.</div>
             </div>
@@ -839,7 +836,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
             </div>
 
             <p className="text-xs text-gray-500 italic">
-              GTD® and Getting Things Done® are registered trademarks of the David Allen Company. Remix GTD App is an independent productivity tool and is not officially affiliated with or endorsed by the David Allen Company.
+              GTD® and Getting Things Done® are registered trademarks of the David Allen Company. GTD App is an independent productivity tool and is not officially affiliated with or endorsed by the David Allen Company.
             </p>
           </section>
 

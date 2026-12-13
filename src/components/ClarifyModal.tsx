@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   Sparkles, 
@@ -76,6 +77,20 @@ export const ClarifyModal: React.FC = () => {
     return () => clearInterval(interval);
   }, [timerRunning, timerSeconds]);
 
+  useEffect(() => {
+    if (!clarifyModalItem) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setClarifyModalItem(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [clarifyModalItem, setClarifyModalItem]);
+
   if (!clarifyModalItem) return null;
 
   const areasOfFocus = horizonItems.filter((h) => h.level === 2);
@@ -152,12 +167,20 @@ export const ClarifyModal: React.FC = () => {
     handleClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#141414] rounded-3xl shadow-2xl border border-[#262626] w-full max-w-xl max-h-[90vh] overflow-y-auto">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={handleClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#141414] rounded-3xl shadow-2xl border border-[#262626] w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] my-auto flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
-        <div className="p-5 border-b border-[#262626] bg-[#141414] flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-[#262626] bg-[#141414] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[#C5A47E]/10 text-[#C5A47E] border border-[#C5A47E]/20 shadow-xs">
               <Sparkles className="w-5 h-5" />
@@ -179,7 +202,7 @@ export const ClarifyModal: React.FC = () => {
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-6 space-y-6 overflow-y-auto overscroll-contain flex-1 min-h-0">
           
           {/* Captured Item Card Banner */}
           <div className="p-4 bg-[#191919] rounded-2xl border border-[#262626] space-y-1">
@@ -542,4 +565,6 @@ export const ClarifyModal: React.FC = () => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

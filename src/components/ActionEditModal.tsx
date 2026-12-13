@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   CheckCircle2,
@@ -146,14 +147,17 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs animate-in fade-in duration-150">
-      <div 
-        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#282828] w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden text-gray-200"
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#282828] w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] my-auto flex flex-col overflow-hidden text-gray-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="p-5 sm:p-6 border-b border-[#242424] bg-[#161616] flex items-center justify-between gap-4">
+        <div className="p-4 sm:p-6 border-b border-[#242424] bg-[#161616] flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2.5 rounded-xl bg-[#C5A47E]/10 text-[#C5A47E] border border-[#C5A47E]/20 shrink-0">
               <CheckCircle2 className="w-5 h-5" />
@@ -182,7 +186,7 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5">
           
           {/* Action Title Input */}
           <div className="space-y-1.5">
@@ -474,7 +478,7 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
         </form>
 
         {/* Modal Footer */}
-        <div className="p-4 sm:p-5 border-t border-[#242424] bg-[#161616] flex items-center justify-between gap-3">
+        <div className="p-4 sm:p-5 border-t border-[#242424] bg-[#161616] flex items-center justify-between gap-3 shrink-0">
           {showDeleteConfirm ? (
             <div className="flex items-center gap-2 bg-rose-950/80 border border-rose-800/80 px-3 py-1.5 rounded-xl">
               <span className="text-xs text-rose-200 font-semibold">Delete this action?</span>
@@ -534,4 +538,6 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

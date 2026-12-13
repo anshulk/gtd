@@ -58,7 +58,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#2A2318] text-[#C5A47E] border border-[#593E22]">
                 LEGAL &amp; TERMS
               </span>
-              <span className="text-[11px] text-gray-500 font-mono">Effective: October 2026</span>
+              <span className="text-[11px] text-gray-500 font-mono">Effective: December 2026</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-white font-serif tracking-tight mt-0.5">
               Terms of Service
@@ -111,7 +111,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
             <h2 className="text-base sm:text-lg font-bold text-white font-serif">1. Acceptance of Terms</h2>
           </div>
           <p>
-            By accessing or using <strong>Remix GTD App</strong> (&quot;the Service&quot;), you agree to be bound by these Terms of Service and our{' '}
+            By accessing or using <strong>GTD App</strong> (&quot;the Service&quot;), you agree to be bound by these Terms of Service and our{' '}
             {onOpenPrivacy ? (
               <button
                 type="button"
@@ -135,7 +135,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
             <h2 className="text-base sm:text-lg font-bold text-white font-serif">2. Description &amp; User Data Ownership</h2>
           </div>
           <p className="mb-3">
-            Remix GTD App is a local-first productivity application built around David Allen&apos;s <em>Getting Things Done (GTD)</em> workflow. You retain <strong>100% ownership and custody</strong> of your tasks, projects, horizons, and review notes.
+            GTD App is a local-first productivity application built around David Allen&apos;s <em>Getting Things Done (GTD)</em> workflow. You retain <strong>100% ownership and custody</strong> of your tasks, projects, horizons, and review notes.
           </p>
           <ul className="list-disc list-inside space-y-1.5 text-xs sm:text-sm text-gray-300">
             <li>Guest Mode stores records solely inside your web browser&apos;s local storage.</li>
@@ -149,7 +149,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
             <h2 className="text-base sm:text-lg font-bold text-white font-serif">3. Google Workspace &amp; Sheets Sync</h2>
           </div>
           <ul className="list-disc list-inside space-y-2 text-xs sm:text-sm text-gray-300">
-            <li>Connecting your Google account grants per-file permission (`drive.file`) only to create, read, and update the specific GTD spreadsheets you create or select via Google Picker.</li>
+            <li>Connecting your Google account grants per-file permission (<code className="text-[#C5A47E] bg-black/40 px-1 py-0.5 rounded font-mono text-xs">drive.file</code>) only to create, read, and update the specific GTD spreadsheets you create or select via Google Picker.</li>
             <li>Use of Google integrations is also governed by Google&apos;s Terms of Service and our Google API Limited Use commitments.</li>
             <li>
               You may revoke permissions anytime via your{' '}
@@ -184,7 +184,7 @@ export const TermsOfServiceView: React.FC<TermsOfServiceViewProps> = ({
             .
           </p>
           <p className="text-xs text-gray-400">
-            Getting Things Done&reg; and GTD&reg; are registered trademarks of the David Allen Company. Remix GTD App is an independent tool and is not officially affiliated with or endorsed by the David Allen Company.
+            Getting Things Done&reg; and GTD&reg; are registered trademarks of the David Allen Company. GTD App is an independent tool and is not officially affiliated with or endorsed by the David Allen Company.
           </p>
         </section>
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Compass, Plus, Trash2, ShieldCheck, Target, Eye, Layers, Tag, Star } from 'lucide-react';
 import { HorizonItem, HorizonLevel } from '../types/gtd';
 import { useGTD } from '../context/GTDContext';
@@ -166,12 +167,18 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
 
   const currentDef = HORIZON_DEFINITIONS[level];
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-xl max-h-[90vh] overflow-y-auto">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] my-auto flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[#262626] sticky top-0 bg-[#141414]/95 backdrop-blur-xs z-10">
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[#262626] bg-[#141414] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className={`p-2 rounded-xl ${currentDef.color.badge}`}>
               <Compass className="w-5 h-5" />
@@ -197,7 +204,7 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain">
           
           {/* Level Picker */}
           <div>
@@ -651,4 +658,6 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

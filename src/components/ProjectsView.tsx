@@ -31,7 +31,6 @@ import { GTDProject, ProjectStatus, GTDAction } from '../types/gtd';
 import { LIFE_DOMAINS } from '../data/gtdData';
 import { getProjectInheritedDomain, getHorizonItemDomain } from '../utils/domainHierarchy';
 import { ProjectModal } from './ProjectModal';
-import { ProjectDetailModal } from './ProjectDetailModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ActionEditModal } from './ActionEditModal';
 import { ProjectCard } from './ProjectCard';
@@ -73,7 +72,6 @@ export const ProjectsView: React.FC = () => {
   const [search, setSearch] = useState('');
   
   const [modalOpen, setModalOpen] = useState(false);
-  const [projectToEdit, setProjectToEdit] = useState<GTDProject | null>(null);
   const [projectToDelete, setProjectToDelete] = useState<GTDProject | null>(null);
   const [editingAction, setEditingAction] = useState<GTDAction | null>(null);
 
@@ -166,7 +164,6 @@ export const ProjectsView: React.FC = () => {
 
   const handleOpenAddModal = (defaultAreaId?: string, defaultGoalId?: string) => {
     trackButtonClick('projects_create_button', 'projects_header', { default_area_id: defaultAreaId, default_goal_id: defaultGoalId });
-    setProjectToEdit(null);
     setDefaultParentAreaId(defaultAreaId);
     setDefaultParentGoalId(defaultGoalId);
     setModalOpen(true);
@@ -260,12 +257,6 @@ export const ProjectsView: React.FC = () => {
     setCollapsedGroupIds(new Set(projectGroups.map((g) => g.id)));
   };
 
-  const handleOpenEditModal = (proj: GTDProject, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setProjectToEdit(proj);
-    setModalOpen(true);
-  };
-
   return (
     <div className="space-y-8 pb-16">
       
@@ -283,7 +274,7 @@ export const ProjectsView: React.FC = () => {
           </div>
 
           <button
-            onClick={handleOpenAddModal}
+            onClick={() => handleOpenAddModal()}
             className="px-3 py-1.5 bg-[#C5A47E] hover:bg-[#b8946e] active:bg-[#a8845e] text-black text-xs font-bold rounded-lg shadow-xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer self-start sm:self-auto"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -619,7 +610,6 @@ export const ProjectsView: React.FC = () => {
                         <ProjectCard
                           key={project.id}
                           project={project}
-                          onEditProject={handleOpenEditModal}
                           onDeleteProject={executeDeleteProject}
                           onEditAction={(act) => setEditingAction(act)}
                         />
@@ -637,7 +627,6 @@ export const ProjectsView: React.FC = () => {
             <ProjectCard
               key={project.id}
               project={project}
-              onEditProject={handleOpenEditModal}
               onDeleteProject={executeDeleteProject}
               onEditAction={(act) => setEditingAction(act)}
             />
@@ -645,24 +634,12 @@ export const ProjectsView: React.FC = () => {
         </div>
       )}
 
-      {/* Project Modal (Add/Edit) */}
+      {/* Create Project Modal */}
       <ProjectModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        projectToEdit={projectToEdit}
         defaultAreaId={defaultParentAreaId}
         defaultGoalId={defaultParentGoalId}
-      />
-
-      {/* Project Deep Dive Drawer Modal */}
-      <ProjectDetailModal
-        projectId={selectedProjectId}
-        onClose={() => setSelectedProjectId(null)}
-        onEditProject={(proj) => {
-          setSelectedProjectId(null);
-          setProjectToEdit(proj);
-          setModalOpen(true);
-        }}
       />
 
       {/* Action Edit Modal */}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Plus, Inbox, CheckCircle2, Briefcase, Clock, Sparkles, Zap, RotateCcw, Flame } from 'lucide-react';
 import { useGTD } from '../context/GTDContext';
 import { ActionType, RecurrencePeriod } from '../types/gtd';
@@ -75,6 +76,20 @@ export const QuickCaptureModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setQuickCaptureOpen]);
 
+  useEffect(() => {
+    if (!quickCaptureOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setQuickCaptureOpen(false);
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [quickCaptureOpen, setQuickCaptureOpen]);
+
   if (!quickCaptureOpen) return null;
 
   const areasOfFocus = horizonItems.filter((h) => h.level === 2);
@@ -128,12 +143,23 @@ export const QuickCaptureModal: React.FC = () => {
     setQuickCaptureOpen(false);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#141414] rounded-3xl shadow-2xl border border-[#262626] w-full max-w-lg max-h-[90vh] overflow-y-auto">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={() => {
+        trackButtonClick('quick_capture_backdrop_close', 'quick_capture_modal');
+        setQuickCaptureOpen(false);
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#141414] rounded-3xl shadow-2xl border border-[#262626] w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] my-auto flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[#262626] bg-[#141414] sticky top-0 z-10">
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-[#262626] bg-[#141414] shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[#C5A47E]/10 text-[#C5A47E] border border-[#C5A47E]/20 shadow-xs">
               <Zap className="w-5 h-5" />
@@ -148,6 +174,7 @@ export const QuickCaptureModal: React.FC = () => {
             </div>
           </div>
           <button
+            type="button"
             onClick={() => {
               trackButtonClick('quick_capture_close_x', 'quick_capture_modal');
               setQuickCaptureOpen(false);
@@ -159,7 +186,8 @@ export const QuickCaptureModal: React.FC = () => {
         </div>
 
         {/* Capture Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain flex-1 min-h-0">
           
           {/* Container Type Selector */}
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 p-1 bg-[#1E1E1E] border border-[#262626] rounded-2xl text-xs font-semibold">
@@ -461,8 +489,10 @@ export const QuickCaptureModal: React.FC = () => {
             />
           </div>
 
+          </div>
+
           {/* Submit Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#262626]">
+          <div className="flex items-center justify-end gap-3 p-4 sm:px-6 border-t border-[#262626] bg-[#141414] shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -487,4 +517,6 @@ export const QuickCaptureModal: React.FC = () => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

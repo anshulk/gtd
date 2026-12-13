@@ -1,5 +1,5 @@
-// GTD Horizon Service Worker
-const CACHE_NAME = 'gtd-horizon-v1';
+// GTD App Service Worker
+const CACHE_NAME = 'gtd-app-v2';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

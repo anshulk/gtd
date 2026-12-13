@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Terms of Service | Remix GTD App</title>
-  <meta name="description" content="Official Terms of Service for Remix GTD App, including Google Sheets integration, local-first data ownership, and acceptable use." />
+  <title>Terms of Service | GTD App</title>
+  <meta name="description" content="Official Terms of Service for GTD App, including Google Sheets integration, local-first data ownership, and acceptable use." />
+  <meta property="og:title" content="Terms of Service | GTD App" />
+  <meta property="og:description" content="Official Terms of Service for GTD App, including Google Sheets integration, local-first data ownership, and acceptable use." />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -86,6 +88,11 @@
       font-size: 12px;
       color: var(--text-muted);
     }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -138,6 +145,14 @@
     }
     li { margin-bottom: 8px; }
     strong { color: var(--text-white); }
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      background: rgba(0,0,0,0.4);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--gold);
+    }
     a { color: var(--gold); text-decoration: none; }
     a:hover { text-decoration: underline; }
     footer {
@@ -159,14 +174,14 @@
   <div class="container">
     <header>
       <div class="brand">
-        <img src="./icon.svg" alt="GTD Icon" />
+        <img src="./icon.svg" alt="GTD App Icon" />
         <div>
-          <span class="badge">Terms & Agreement</span>
-          <div class="brand-title">Remix GTD App — Terms of Service</div>
-          <div class="effective-date">Effective Date: October 2026 • Version 1.0</div>
+          <span class="badge">Terms of Service</span>
+          <div class="brand-title">GTD App — Terms of Service</div>
+          <div class="effective-date">Effective Date: December 2026 • Version 1.1</div>
         </div>
       </div>
-      <div>
+      <div class="header-actions">
         <a href="./" class="btn btn-gold">Open GTD App</a>
         <a href="./privacy.html" class="btn">Privacy Policy</a>
         <button onclick="window.print()" class="btn">Print / PDF</button>
@@ -176,17 +191,17 @@
     <section>
       <h2>1. Acceptance of Terms</h2>
       <p>
-        By accessing or using <strong>Remix GTD App</strong> (&quot;the Service&quot;), you agree to be bound by these Terms of Service and our <a href="./privacy.html">Privacy Policy</a>. If you do not agree to these terms, please discontinue use of the Service.
+        By accessing or using <strong>GTD App</strong> (&quot;the Service&quot;), you agree to be bound by these Terms of Service and our <a href="./privacy.html">Privacy Policy</a>. If you do not agree to these terms, please discontinue use of the Service.
       </p>
     </section>
 
     <section>
       <h2>2. Description of the Service</h2>
       <p>
-        Remix GTD App is a client-side productivity web application designed around David Allen&apos;s <em>Getting Things Done (GTD)</em> methodology, enabling you to organize Horizons of Focus, projects, contextual next actions, and weekly reviews.
+        GTD App is a client-side Progressive Web App (PWA) designed around David Allen&apos;s <em>Getting Things Done (GTD)</em> methodology, enabling you to organize Horizons of Focus (Ground Actions to 50,000 ft Purpose), projects, contextual next actions, recurring habits, and weekly reviews.
       </p>
       <p>
-        You may use the application entirely offline in Guest Mode using local browser storage, or optionally connect your personal Google account to synchronize your GTD records with a Google Sheet stored in your own Google Drive.
+        You may use the application entirely offline in Guest Mode using local browser storage, link a local JSON file on supported browsers, or optionally connect your personal Google account to synchronize your GTD records with a Google Sheet stored in your own Google Drive.
       </p>
     </section>
 
@@ -207,8 +222,8 @@
         If you choose to sign in with Google to use Google Sheets synchronization:
       </p>
       <ul>
-        <li>You authorize the Service to read and update only the specific GTD spreadsheets you create or explicitly select via Google Picker (`drive.file` per-file permission).</li>
-        <li>Your use of Google Workspace integrations is also subject to Google&apos;s Terms of Service.</li>
+        <li>You authorize the Service to read and update only the specific GTD spreadsheets created by GTD App or explicitly selected by you via Google Picker (<code>drive.file</code> per-file permission).</li>
+        <li>Your use of Google Workspace integrations is also subject to Google&apos;s Terms of Service and our <a href="./privacy.html">Google API Limited Use disclosures</a>.</li>
         <li>You can revoke the app&apos;s access at any time from your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions</a> page.</li>
       </ul>
     </section>
@@ -223,10 +238,10 @@
     <section>
       <h2>6. Open Source License &amp; Intellectual Property</h2>
       <p>
-        The Remix GTD App source code is provided as open-source software at <a href="https://github.com/anshulk/gtd" target="_blank" rel="noopener noreferrer">https://github.com/anshulk/gtd</a>.
+        The GTD App source code is provided as open-source software at <a href="https://github.com/anshulk/gtd" target="_blank" rel="noopener noreferrer">https://github.com/anshulk/gtd</a>.
       </p>
       <p>
-        Getting Things Done&reg; and GTD&reg; are registered trademarks of the David Allen Company. Remix GTD App is an independent productivity tool and is not officially affiliated with, sponsored by, or endorsed by the David Allen Company.
+        Getting Things Done&reg; and GTD&reg; are registered trademarks of the David Allen Company. GTD App is an independent productivity tool and is not officially affiliated with, sponsored by, or endorsed by the David Allen Company.
       </p>
     </section>
 
@@ -255,12 +270,13 @@
       <p>
         <strong>Developer:</strong> Anshul Kushwaha<br />
         <strong>Email:</strong> <a href="mailto:anshulkushwaha1@gmail.com">anshulkushwaha1@gmail.com</a><br />
+        <strong>Homepage:</strong> <a href="https://anshulk.github.io/gtd/" target="_blank" rel="noopener noreferrer">https://anshulk.github.io/gtd/</a><br />
         <strong>GitHub Repository:</strong> <a href="https://github.com/anshulk/gtd" target="_blank" rel="noopener noreferrer">https://github.com/anshulk/gtd</a>
       </p>
     </section>
 
     <footer>
-      <p>&copy; 2026 Remix GTD App • <a href="./privacy.html">Privacy Policy</a> • <a href="./">Return to GTD App</a></p>
+      <p>&copy; 2026 GTD App • <a href="./privacy.html">Privacy Policy</a> • <a href="./">Return to GTD App</a></p>
     </footer>
   </div>
 </body>

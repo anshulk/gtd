@@ -1924,8 +1924,8 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const updateProject = (id: string, updates: Partial<GTDProject>) => {
     const now = new Date().toISOString();
-    setProjects((prev) => {
-      const next = prev.map((proj) => {
+    const mapProjects = (list: GTDProject[]) =>
+      list.map((proj) => {
         if (proj.id === id) {
           const updated = { ...proj, ...updates, updatedAt: now };
           if (updates.status === 'completed' && proj.status !== 'completed') {
@@ -1935,9 +1935,23 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
         return proj;
       });
-      syncImmediateLocalChange({ projects: next });
-      return next;
-    });
+
+    const nextProjects = mapProjects(projectsRef.current);
+    setProjects((prev) => mapProjects(prev));
+
+    if (updates.status === 'completed') {
+      const mapActions = (list: GTDAction[]) =>
+        list.map((act) =>
+          act.projectId === id && !act.completed
+            ? { ...act, completed: true, completedAt: now, updatedAt: now }
+            : act
+        );
+      const nextActions = mapActions(actionsRef.current);
+      setActions((prev) => mapActions(prev));
+      syncImmediateLocalChange({ projects: nextProjects, actions: nextActions });
+    } else {
+      syncImmediateLocalChange({ projects: nextProjects });
+    }
   };
 
   const deleteProject = (id: string) => {

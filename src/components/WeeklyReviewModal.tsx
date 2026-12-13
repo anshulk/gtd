@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   CalendarCheck, 
@@ -92,6 +93,20 @@ export const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({ isOpen, on
       setHorizonRatings(initial);
     }
   }, [isOpen, horizonItems]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !editingAction) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, editingAction, onClose]);
 
   if (!isOpen) return null;
 
@@ -314,12 +329,20 @@ export const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({ isOpen, on
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs">
-      <div className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-3xl max-h-[94vh] flex flex-col overflow-hidden text-gray-200">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[92dvh] my-auto flex flex-col overflow-hidden text-gray-200"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
-        <div className="p-5 sm:p-6 border-b border-[#262626] bg-[#141414] text-white flex items-center justify-between gap-4">
+        <div className="p-4 sm:p-6 border-b border-[#262626] bg-[#141414] text-white flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#C5A47E]/10 border border-[#C5A47E]/20 flex items-center justify-center text-[#C5A47E]">
               <CalendarCheck className="w-5 h-5" />
@@ -351,7 +374,7 @@ export const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({ isOpen, on
         </div>
 
         {/* Progress Bar */}
-        <div className="w-full bg-[#191919] h-1">
+        <div className="w-full bg-[#191919] h-1 shrink-0">
           <div
             className="bg-[#C5A47E] h-full transition-all duration-300"
             style={{ width: `${((currentStepIndex + 1) / steps.length) * 100}%` }}
@@ -359,7 +382,7 @@ export const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({ isOpen, on
         </div>
 
         {/* Scrollable Step Content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1 min-h-0 space-y-6">
           
           {/* Step Banner */}
           <div className="bg-[#191919] p-5 rounded-2xl border border-[#262626] space-y-1.5">
@@ -1122,7 +1145,7 @@ export const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({ isOpen, on
         </div>
 
         {/* Footer Navigation Buttons */}
-        <div className="p-4 sm:p-5 border-t border-[#262626] bg-[#141414] flex items-center justify-between gap-3">
+        <div className="p-3.5 sm:p-5 border-t border-[#262626] bg-[#141414] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={handlePrev}
@@ -1157,4 +1180,6 @@ export const WeeklyReviewModal: React.FC<WeeklyReviewModalProps> = ({ isOpen, on
       />
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

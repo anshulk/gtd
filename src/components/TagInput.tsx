@@ -1,5 +1,5 @@
 import React, { useState, KeyboardEvent, useId } from 'react';
-import { Tag as TagIcon, X, Plus } from 'lucide-react';
+import { Tag as TagIcon, X, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { DEFAULT_SUGGESTED_TAGS } from '../types/gtd';
 
 interface TagInputProps {
@@ -10,6 +10,7 @@ interface TagInputProps {
   label?: string;
   helpText?: string;
   className?: string;
+  defaultExpanded?: boolean;
 }
 
 export const TagInput: React.FC<TagInputProps> = ({
@@ -20,8 +21,10 @@ export const TagInput: React.FC<TagInputProps> = ({
   label = 'Tags (Optional)',
   helpText = 'Press Enter or comma to add multiple tags',
   className = '',
+  defaultExpanded = false,
 }) => {
   const [inputValue, setInputValue] = useState('');
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const inputId = useId();
 
   const handleAddTag = (rawTag: string) => {
@@ -55,24 +58,98 @@ export const TagInput: React.FC<TagInputProps> = ({
     (sug) => !tags.some((t) => t.toLowerCase() === sug.toLowerCase())
   );
 
+  if (!isExpanded) {
+    return (
+      <div className={className}>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setIsExpanded(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsExpanded(true);
+            }
+          }}
+          className="w-full px-3 py-2 bg-[#1A1A1A] hover:bg-[#202020] border border-[#2D2D2D] hover:border-[#3D3D3D] rounded-xl transition-colors flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-wrap flex-1">
+            <span className="text-xs font-semibold text-gray-300 flex items-center gap-1.5 shrink-0">
+              <TagIcon className="w-3.5 h-3.5 text-[#C5A47E]" />
+              <span>{label ? label.replace(/\s*\(Optional\)/i, '') : 'Tags'}</span>
+            </span>
+
+            {tags.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {tags.map((tag, index) => {
+                  const isContextTag = tag.startsWith('@');
+                  return (
+                    <span
+                      key={`${tag}-${index}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                        isContextTag
+                          ? 'bg-[#C5A47E]/15 text-[#E0C7A8] border-[#C5A47E]/40'
+                          : 'bg-[#262626] text-gray-200 border-[#383838]'
+                      }`}
+                    >
+                      <span>{tag}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveTag(index);
+                        }}
+                        className="w-3.5 h-3.5 flex items-center justify-center rounded-full text-gray-400 hover:text-white hover:bg-black/30 transition-colors cursor-pointer"
+                        aria-label={`Remove tag ${tag}`}
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="text-[11px] text-gray-500 truncate">
+                Optional — click to add tags
+              </span>
+            )}
+          </div>
+
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C5A47E] shrink-0">
+            <span>{tags.length > 0 ? 'Edit' : 'Add'}</span>
+            <ChevronDown className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`space-y-2 ${className}`}>
-      {label && (
-        <div className="flex items-center justify-between">
-          <label
-            htmlFor={inputId}
-            className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5"
-          >
-            <TagIcon className="w-3.5 h-3.5 text-[#C5A47E]" />
-            <span>{label}</span>
-          </label>
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor={inputId}
+          className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5"
+        >
+          <TagIcon className="w-3.5 h-3.5 text-[#C5A47E]" />
+          <span>{label || 'Tags (Optional)'}</span>
+        </label>
+        <div className="flex items-center gap-2.5">
           {tags.length > 0 && (
             <span className="text-[11px] text-gray-400">
-              {tags.length} tag{tags.length === 1 ? '' : 's'} selected
+              {tags.length} selected
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setIsExpanded(false)}
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-400 hover:text-[#C5A47E] transition-colors cursor-pointer"
+          >
+            <span>Collapse</span>
+            <ChevronUp className="w-3.5 h-3.5" />
+          </button>
         </div>
-      )}
+      </div>
 
       {/* Main Tag Input Container */}
       <div className="min-h-[42px] px-3 py-2 bg-[#1A1A1A] border border-[#2D2D2D] rounded-xl text-gray-200 focus-within:border-[#C5A47E] transition-colors flex flex-wrap items-center gap-1.5">

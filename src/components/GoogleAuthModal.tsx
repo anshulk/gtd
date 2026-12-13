@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   FileSpreadsheet, 
@@ -74,6 +75,20 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
       refreshAvailableSheets();
     }
   }, [isOpen, user?.accessToken, user?.isExpired, refreshAvailableSheets]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -156,12 +171,20 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
     s.name.toLowerCase().includes(sheetSearchQuery.toLowerCase())
   );
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xs">
-      <div className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-xl overflow-hidden text-gray-200 flex flex-col max-h-[90vh]">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-xl overflow-hidden text-gray-200 flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] my-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Modal Header */}
-        <div className="p-5 sm:p-6 border-b border-[#262626] flex items-center justify-between shrink-0">
+        <div className="p-4 sm:p-6 border-b border-[#262626] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-950/60 border border-emerald-800/40 flex items-center justify-center text-emerald-400">
               <FileSpreadsheet className="w-5 h-5" />
@@ -188,7 +211,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
 
         {/* Navigation Tabs (if logged in) */}
         {user && !user.isExpired && (
-          <div className="flex items-center gap-1 px-6 pt-3 border-b border-[#262626] bg-[#111111] overflow-x-auto">
+          <div className="flex items-center gap-1 px-4 sm:px-6 pt-3 border-b border-[#262626] bg-[#111111] overflow-x-auto shrink-0">
             <button
               onClick={() => {
                 trackButtonClick('google_auth_tab_status', 'google_auth_modal');
@@ -250,7 +273,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
         )}
 
         {/* Content Body */}
-        <div className="p-6 space-y-5 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-6 space-y-5 overflow-y-auto overscroll-contain flex-1 min-h-0">
           
           {/* Action Success Toast Banner */}
           {actionSuccessMessage && (
@@ -911,4 +934,6 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isOpen, onClos
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

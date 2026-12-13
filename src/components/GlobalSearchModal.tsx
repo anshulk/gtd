@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Search, 
   X, 
@@ -92,13 +93,19 @@ export const GlobalSearchModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [searchModalOpen, setSearchModalOpen]);
 
-  // Focus input when modal opens
+  // Focus input & lock body scroll when modal opens
   useEffect(() => {
     if (searchModalOpen) {
-      setTimeout(() => {
+      const previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      const timer = setTimeout(() => {
         inputRef.current?.focus();
         inputRef.current?.select();
       }, 50);
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = previousOverflow;
+      };
     } else {
       setSelectedIndex(0);
     }
@@ -345,19 +352,22 @@ export const GlobalSearchModal: React.FC = () => {
 
   if (!searchModalOpen) return null;
 
-  return (
-    <div 
-      className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 md:pt-16 bg-black/80 backdrop-blur-md animate-fade-in"
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[100] flex items-start justify-center p-3 sm:p-6 pt-4 sm:pt-12 bg-black/80 backdrop-blur-md overflow-y-auto overscroll-contain animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) setSearchModalOpen(false);
       }}
+      role="dialog"
+      aria-modal="true"
     >
-      <div 
-        className="w-full max-w-2xl bg-[#121212] border border-[#2B2B2B] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] transition-all"
+      <div
+        className="w-full max-w-2xl bg-[#121212] border border-[#2B2B2B] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[85dvh] transition-all"
         onKeyDown={handleKeyDown}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Top Search Input Box */}
-        <div className="p-3.5 sm:p-4 border-b border-[#242424] flex items-center gap-3 bg-[#171717]/80">
+        <div className="p-3.5 sm:p-4 border-b border-[#242424] flex items-center gap-3 bg-[#171717]/80 shrink-0">
           <div className="p-2 rounded-xl bg-[#202020] border border-[#333333] text-[#C5A47E] shrink-0">
             <Search className="w-5 h-5" />
           </div>
@@ -405,7 +415,7 @@ export const GlobalSearchModal: React.FC = () => {
         </div>
 
         {/* Scope / Category Filter Chips */}
-        <div className="px-3 sm:px-4 py-2 border-b border-[#202020] bg-[#141414] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="px-3 sm:px-4 py-2 border-b border-[#202020] bg-[#141414] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
           <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mr-1 hidden sm:inline">
             Filter:
           </span>
@@ -443,7 +453,7 @@ export const GlobalSearchModal: React.FC = () => {
         </div>
 
         {/* Search Results List */}
-        <div ref={listRef} className="flex-1 overflow-y-auto max-h-[50vh] p-2 space-y-1">
+        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1">
           {searchResults.length > 0 ? (
             searchResults.map((item, idx) => {
               const isSelected = idx === selectedIndex;
@@ -615,4 +625,6 @@ export const GlobalSearchModal: React.FC = () => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

@@ -28,6 +28,20 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    if (!mounted || !isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mounted, isOpen, onClose]);
+
   if (!mounted || !isOpen) return null;
 
   const handleInstallClick = async () => {
@@ -40,20 +54,22 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-black/85 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 overflow-y-auto overscroll-contain bg-black/85 backdrop-blur-md animate-fadeIn"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           trackButtonClick('pwa_install_backdrop_close', 'pwa_install_modal');
           onClose();
         }
       }}
+      role="dialog"
+      aria-modal="true"
     >
       {/* Modal Container */}
       <div
-        className="relative w-full max-w-lg bg-[#141414] border border-[#2D2721] rounded-2xl shadow-2xl overflow-hidden text-gray-200 z-10 my-auto animate-scaleIn"
+        className="relative w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] flex flex-col bg-[#141414] border border-[#2D2721] rounded-2xl shadow-2xl overflow-hidden text-gray-200 z-10 my-auto animate-scaleIn"
       >
           {/* Header Banner */}
-          <div className="relative px-6 pt-6 pb-5 bg-gradient-to-b from-[#1C1814] to-[#141414] border-b border-[#262626]">
+          <div className="relative px-5 sm:px-6 pt-5 sm:pt-6 pb-4 sm:pb-5 bg-gradient-to-b from-[#1C1814] to-[#141414] border-b border-[#262626] shrink-0">
             <button
               onClick={() => {
                 trackButtonClick('pwa_install_close', 'pwa_install_modal');
@@ -83,7 +99,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
           </div>
 
           {/* Body Content */}
-          <div className="p-6 space-y-5">
+          <div className="p-5 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain">
             {isInstalled ? (
               <div className="p-4 bg-emerald-950/40 border border-emerald-800/60 rounded-xl text-center space-y-2">
                 <div className="w-10 h-10 mx-auto rounded-full bg-emerald-900/50 flex items-center justify-center text-emerald-400">
@@ -167,7 +183,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({ isOpen, onClos
           </div>
 
           {/* Action Buttons */}
-          <div className="px-6 py-4 bg-[#111111] border-t border-[#262626] flex items-center justify-end gap-3">
+          <div className="px-5 sm:px-6 py-4 bg-[#111111] border-t border-[#262626] flex items-center justify-end gap-3 shrink-0">
             <button
               onClick={() => {
                 trackButtonClick('pwa_install_footer_close', 'pwa_install_modal');

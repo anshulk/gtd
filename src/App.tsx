@@ -14,6 +14,7 @@ import { WeeklyReviewModal } from './components/WeeklyReviewModal';
 import { GoogleAuthModal } from './components/GoogleAuthModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { ProjectDetailModal } from './components/ProjectDetailModal';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { TermsOfServiceView } from './components/TermsOfServiceView';
 import { 
@@ -49,6 +50,8 @@ const MainAppContent: React.FC = () => {
     isReviewDue,
     syncConflictNotice,
     dismissSyncConflict,
+    selectedProjectId,
+    setSelectedProjectId,
   } = useGTD();
 
   // Track view-level transitions with system health metadata
@@ -105,12 +108,12 @@ const MainAppContent: React.FC = () => {
   // Sync hash and document title when activeTab is privacy or terms
   useEffect(() => {
     if (activeTab === 'privacy') {
-      document.title = 'Privacy Policy | Remix GTD App';
+      document.title = 'Privacy Policy | GTD App';
       if (window.location.hash !== '#privacy') {
         window.history.replaceState(null, '', '#privacy');
       }
     } else if (activeTab === 'terms') {
-      document.title = 'Terms of Service | Remix GTD App';
+      document.title = 'Terms of Service | GTD App';
       if (window.location.hash !== '#terms') {
         window.history.replaceState(null, '', '#terms');
       }
@@ -358,6 +361,10 @@ const MainAppContent: React.FC = () => {
       <PWAInstallModal
         isOpen={installModalOpen}
         onClose={() => setInstallModalOpen(false)}
+      />
+      <ProjectDetailModal
+        projectId={selectedProjectId}
+        onClose={() => setSelectedProjectId(null)}
       />
     </div>
   );

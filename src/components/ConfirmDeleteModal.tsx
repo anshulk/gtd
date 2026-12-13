@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { trackButtonClick } from '../services/analytics';
 
@@ -19,14 +20,30 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   message,
   confirmLabel = 'Delete Permanently',
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-      <div 
-        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-md overflow-hidden text-gray-200 animate-in fade-in zoom-in-95 duration-150"
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs overflow-y-auto overscroll-contain"
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-[#262626] w-full max-w-md max-h-[calc(100dvh-1.5rem)] my-auto overflow-y-auto text-gray-200 animate-in fade-in zoom-in-95 duration-150"
         role="dialog"
         aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 border-b border-[#262626] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -80,4 +97,6 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
