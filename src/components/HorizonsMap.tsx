@@ -41,11 +41,13 @@ import { ProjectModal } from './ProjectModal';
 import { ActionEditModal } from './ActionEditModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ConfirmProjectCompleteModal } from './ConfirmProjectCompleteModal';
+import { ConfirmHorizonCompleteModal } from './ConfirmHorizonCompleteModal';
 
 interface HorizonsMapProps {
   onOpenAddModal: (level: HorizonLevel, parentId?: string) => void;
   onOpenEditModal: (item: HorizonItem) => void;
   onDeletePrompt: (item: HorizonItem) => void;
+  onCompletePrompt?: (item: HorizonItem) => void;
   activeLayout?: 'graph-view' | 'altitude-cascade';
   searchQuery?: string;
   onSearchQueryChange?: (query: string) => void;
@@ -63,6 +65,7 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
   onOpenAddModal,
   onOpenEditModal,
   onDeletePrompt,
+  onCompletePrompt,
   activeLayout = 'graph-view',
   searchQuery: externalSearchQuery,
   onSearchQueryChange,
@@ -147,9 +150,10 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
   // Quick Action Input State per Project (for in-place addition)
   const [quickActionInput, setQuickActionInput] = useState<{ projectId: string; title: string } | null>(null);
 
-  // Delete / Complete project confirmation
+  // Delete / Complete project & horizon confirmation
   const [projectToDelete, setProjectToDelete] = useState<GTDProject | null>(null);
   const [projectToComplete, setProjectToComplete] = useState<GTDProject | null>(null);
+  const [horizonToComplete, setHorizonToComplete] = useState<HorizonItem | null>(null);
 
   const toggleCollapse = (id: string) => {
     if (externalToggleCollapse) {
@@ -187,13 +191,11 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
     h.status === 'achieved' || h.status === 'archived' || (h.status as string) === 'completed';
 
   const handleCompleteHorizonItem = (item: HorizonItem) => {
-    updateHorizonItem(item.id, { status: 'achieved' });
-    if (selectedCascadeItem?.id === item.id) {
-      setSelectedCascadeItem(null);
+    if (onCompletePrompt) {
+      onCompletePrompt(item);
+      return;
     }
-    if (hoveredCascadeItemId === item.id) {
-      setHoveredCascadeItemId(null);
-    }
+    setHorizonToComplete(item);
   };
 
   // Group active horizons by level
@@ -3262,6 +3264,38 @@ export const HorizonsMap: React.FC<HorizonsMapProps> = ({
         title="Delete Project"
         message={`Are you sure you want to delete "${projectToDelete?.title}"? All associated actions will be deleted.`}
         confirmLabel="Delete Project"
+      />
+
+      {/* Confirm Complete Horizon Item Modal (fallback when used standalone) */}
+      <ConfirmHorizonCompleteModal
+        isOpen={!!horizonToComplete}
+        onClose={() => setHorizonToComplete(null)}
+        onConfirm={() => {
+          if (horizonToComplete) {
+            const completedId = horizonToComplete.id;
+            updateHorizonItem(completedId, { status: 'achieved' });
+            if (selectedCascadeItem?.id === completedId) {
+              setSelectedCascadeItem(null);
+            }
+            if (hoveredCascadeItemId === completedId) {
+              setHoveredCascadeItemId(null);
+            }
+            setHorizonToComplete(null);
+          }
+        }}
+        item={horizonToComplete}
+        activeChildrenCount={
+          horizonToComplete
+            ? horizonItems.filter((h) => h.parentId === horizonToComplete.id && !isHorizonCompleted(h)).length
+            : 0
+        }
+        activeProjectsCount={
+          horizonToComplete
+            ? projects.filter(
+                (p) => p.status !== 'completed' && (p.areaId === horizonToComplete.id || p.goalId === horizonToComplete.id)
+              ).length
+            : 0
+        }
       />
 
     </div>

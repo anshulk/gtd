@@ -5,6 +5,7 @@ import { HorizonItem, HorizonLevel } from '../types/gtd';
 import { useGTD } from '../context/GTDContext';
 import { HORIZON_DEFINITIONS, LIFE_DOMAINS } from '../data/gtdData';
 import { trackButtonClick } from '../services/analytics';
+import { ConfirmHorizonCompleteModal } from './ConfirmHorizonCompleteModal';
 
 interface HorizonItemModalProps {
   isOpen: boolean;
@@ -21,7 +22,7 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
   defaultLevel = 3,
   defaultParentId,
 }) => {
-  const { horizonItems, addHorizonItem, updateHorizonItem, deleteHorizonItem } = useGTD();
+  const { horizonItems, projects = [], addHorizonItem, updateHorizonItem, deleteHorizonItem } = useGTD();
 
   const [level, setLevel] = useState<HorizonLevel>(defaultLevel);
   const [title, setTitle] = useState('');
@@ -33,6 +34,7 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
   const [progressRating, setProgressRating] = useState<number | undefined>(undefined);
   const [reviewNotes, setReviewNotes] = useState<string>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
 
   const isCompletedItem = (h: HorizonItem) =>
     h.status === 'achieved' || h.status === 'archived' || (h.status as string) === 'completed';
@@ -68,6 +70,7 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
 
   useEffect(() => {
     setConfirmDelete(false);
+    setShowCompleteConfirm(false);
     if (itemToEdit) {
       setLevel(itemToEdit.level);
       setTitle(itemToEdit.title);
@@ -647,10 +650,14 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const nextStatus = isCompletedItem(itemToEdit) ? 'active' : 'achieved';
-                    trackButtonClick('horizon_modal_toggle_done', 'horizon_modal', { item_id: itemToEdit.id, status: nextStatus });
-                    updateHorizonItem(itemToEdit.id, { status: nextStatus });
-                    onClose();
+                    if (isCompletedItem(itemToEdit)) {
+                      trackButtonClick('horizon_modal_reopen', 'horizon_modal', { item_id: itemToEdit.id, status: 'active' });
+                      updateHorizonItem(itemToEdit.id, { status: 'active' });
+                      onClose();
+                    } else {
+                      trackButtonClick('horizon_modal_complete_prompt', 'horizon_modal', { item_id: itemToEdit.id });
+                      setShowCompleteConfirm(true);
+                    }
                   }}
                   className={`px-3.5 py-2 text-xs font-bold rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 ${
                     isCompletedItem(itemToEdit)
@@ -693,6 +700,32 @@ export const HorizonItemModal: React.FC<HorizonItemModalProps> = ({
         </form>
 
       </div>
+
+      <ConfirmHorizonCompleteModal
+        isOpen={showCompleteConfirm && !!itemToEdit}
+        onClose={() => setShowCompleteConfirm(false)}
+        onConfirm={() => {
+          if (itemToEdit) {
+            trackButtonClick('horizon_modal_toggle_done', 'horizon_modal', { item_id: itemToEdit.id, status: 'achieved' });
+            updateHorizonItem(itemToEdit.id, { status: 'achieved' });
+            setShowCompleteConfirm(false);
+            onClose();
+          }
+        }}
+        item={itemToEdit || null}
+        activeChildrenCount={
+          itemToEdit
+            ? horizonItems.filter((h) => h.parentId === itemToEdit.id && !isCompletedItem(h)).length
+            : 0
+        }
+        activeProjectsCount={
+          itemToEdit
+            ? projects.filter(
+                (p) => p.status !== 'completed' && (p.areaId === itemToEdit.id || p.goalId === itemToEdit.id)
+              ).length
+            : 0
+        }
+      />
     </div>
   );
 

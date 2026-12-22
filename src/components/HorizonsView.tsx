@@ -33,6 +33,7 @@ import { HorizonLevel, HorizonItem } from '../types/gtd';
 import { getHorizonItemDomain } from '../utils/domainHierarchy';
 import { HorizonItemModal } from './HorizonItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { ConfirmHorizonCompleteModal } from './ConfirmHorizonCompleteModal';
 import { HorizonsMap } from './HorizonsMap';
 import { trackButtonClick, trackFilterChange, trackSubView } from '../services/analytics';
 
@@ -58,6 +59,7 @@ export const HorizonsView: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<HorizonItem | null>(null);
   const [itemToDelete, setItemToDelete] = useState<HorizonItem | null>(null);
+  const [itemToComplete, setItemToComplete] = useState<HorizonItem | null>(null);
   const [defaultLevelForNew, setDefaultLevelForNew] = useState<HorizonLevel>(3);
   const [defaultParentIdForNew, setDefaultParentIdForNew] = useState<string | undefined>(undefined);
   const [viewMode, setViewMode] = useState<'graph' | 'kanban' | 'cards'>('graph');
@@ -114,9 +116,9 @@ export const HorizonsView: React.FC = () => {
   const isHorizonCompleted = (item: HorizonItem) =>
     item.status === 'achieved' || item.status === 'archived' || (item.status as string) === 'completed';
 
-  const handleCompleteHorizon = (item: HorizonItem) => {
-    trackButtonClick('horizons_complete_focus_button', 'horizons_item', { item_id: item.id, level: item.level });
-    updateHorizonItem(item.id, { status: 'achieved' });
+  const handleCompletePrompt = (item: HorizonItem) => {
+    trackButtonClick('horizons_complete_focus_prompt', 'horizons_item', { item_id: item.id, level: item.level });
+    setItemToComplete(item);
   };
 
   // H2 Areas of Focus list (active only)
@@ -599,7 +601,7 @@ export const HorizonsView: React.FC = () => {
 
                   <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                     <button
-                      onClick={() => handleCompleteHorizon(item)}
+                      onClick={() => handleCompletePrompt(item)}
                       className="p-1.5 hover:text-emerald-400 hover:bg-emerald-950/40 rounded-lg transition-colors cursor-pointer"
                       title="Mark Done / Achieved"
                       aria-label="Mark Done / Achieved"
@@ -634,6 +636,7 @@ export const HorizonsView: React.FC = () => {
           onOpenAddModal={handleOpenAddModal}
           onOpenEditModal={handleOpenEditModal}
           onDeletePrompt={handleDeletePrompt}
+          onCompletePrompt={handleCompletePrompt}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           selectedDomain={selectedLifeDomain}
@@ -654,6 +657,31 @@ export const HorizonsView: React.FC = () => {
         itemToEdit={itemToEdit}
         defaultLevel={defaultLevelForNew}
         defaultParentId={defaultParentIdForNew}
+      />
+
+      {/* Confirmation Modal for Horizon Completion */}
+      <ConfirmHorizonCompleteModal
+        isOpen={!!itemToComplete}
+        onClose={() => setItemToComplete(null)}
+        onConfirm={() => {
+          if (itemToComplete) {
+            updateHorizonItem(itemToComplete.id, { status: 'achieved' });
+            setItemToComplete(null);
+          }
+        }}
+        item={itemToComplete}
+        activeChildrenCount={
+          itemToComplete
+            ? horizonItems.filter((h) => h.parentId === itemToComplete.id && !isHorizonCompleted(h)).length
+            : 0
+        }
+        activeProjectsCount={
+          itemToComplete
+            ? projects.filter(
+                (p) => p.status !== 'completed' && (p.areaId === itemToComplete.id || p.goalId === itemToComplete.id)
+              ).length
+            : 0
+        }
       />
 
       {/* Confirmation Modal for Horizon Deletion */}

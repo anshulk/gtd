@@ -32,7 +32,8 @@ import {
 } from 'lucide-react';
 import { useGTD } from '../context/GTDContext';
 import { HORIZON_DEFINITIONS } from '../data/gtdData';
-import { GTDAction, GTDProject } from '../types/gtd';
+import { GTDAction, GTDProject, HorizonItem, HorizonLevel } from '../types/gtd';
+import { getAncestorH4ForProject, getHorizonItemDomain } from '../utils/domainHierarchy';
 import { getActionStreakInfo, formatDateKey } from '../utils/streakUtils';
 import { ActionEditModal } from './ActionEditModal';
 import { CockpitSpiderChart } from './CockpitSpiderChart';
@@ -246,8 +247,31 @@ export const DashboardView: React.FC = () => {
     }
   };
 
-  // Collapsed project IDs state for the Cockpit
+  // Grouping mode for the Cockpit ('h5' top-down default, persisted in localStorage)
+  type CockpitGroupBy = 'h5' | 'h4' | 'h3' | 'h2' | 'h1';
+  const [groupBy, setGroupBy] = useState<CockpitGroupBy>(() => {
+    try {
+      const saved = localStorage.getItem('gtd_cockpit_group_by_v2');
+      if (saved === 'h5' || saved === 'h4' || saved === 'h3' || saved === 'h2' || saved === 'h1') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'h5';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('gtd_cockpit_group_by_v2', groupBy);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [groupBy]);
+
+  // Collapsed project & horizon IDs state for the Cockpit
   const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(new Set());
+  const [collapsedHorizonIds, setCollapsedHorizonIds] = useState<Set<string>>(new Set());
 
   interface CockpitProjectGroup {
     id: string; // project.id or 'standalone'
@@ -257,6 +281,20 @@ export const DashboardView: React.FC = () => {
     actions: GTDAction[];
     areaTitle?: string;
     goalTitle?: string;
+  }
+
+  interface CockpitHorizonGroup {
+    id: string;
+    level: HorizonLevel | 'unaligned';
+    title: string;
+    subtitle?: string;
+    isUnaligned: boolean;
+    horizonItem?: HorizonItem;
+    children: CockpitHorizonGroup[];
+    projects: CockpitProjectGroup[]; // Direct projects at this node
+    totalProjects: number;
+    totalActions: number;
+    stalledCount: number;
   }
 
   // Group actionable items by Project, including active projects when viewing all
@@ -328,6 +366,204 @@ export const DashboardView: React.FC = () => {
     });
   }, [actionableItems, projects, horizonItems, selectedTag]);
 
+  // Build recursive top-down Horizon tree starting at selected altitude
+  // Hierarchy order follows the app's parent->child chain: H5 -> H4 -> H2 -> H3 -> H1 -> H0
+  const cockpitHorizonGroups = useMemo<CockpitHorizonGroup[]>(() => {
+    if (groupBy === 'h1') return [];
+
+    const levelSequence: HorizonLevel[] =
+      groupBy === 'h5'
+        ? [5, 4, 2, 3]
+        : groupBy === 'h4'
+        ? [4, 2, 3]
+        : groupBy === 'h2'
+        ? [2, 3]
+        : [3];
+
+    const resolveChain = (proj: GTDProject): Partial<Record<HorizonLevel, HorizonItem>> => {
+      const h3 = proj.goalId
+        ? horizonItems.find((h) => h.level === 3 && h.id === proj.goalId)
+        : undefined;
+
+      let h2 = proj.areaId
+        ? horizonItems.find((h) => h.level === 2 && h.id === proj.areaId)
+        : undefined;
+      if (!h2 && h3?.parentId) {
+        h2 = horizonItems.find((h) => h.level === 2 && h.id === h3.parentId);
+      }
+
+      let h4: HorizonItem | undefined;
+      if (h2?.parentId) {
+        h4 = horizonItems.find((h) => h.level === 4 && h.id === h2!.parentId);
+      }
+      if (!h4 && h3?.parentId) {
+        h4 = horizonItems.find((h) => h.level === 4 && h.id === h3.parentId);
+      }
+      if (!h4) {
+        h4 = getAncestorH4ForProject(proj, horizonItems);
+      }
+
+      let h5: HorizonItem | undefined;
+      if (h4?.parentId) {
+        h5 = horizonItems.find((h) => h.level === 5 && h.id === h4!.parentId);
+      }
+      if (!h5 && h2?.parentId) {
+        h5 = horizonItems.find((h) => h.level === 5 && h.id === h2!.parentId);
+      }
+      if (!h5 && h3?.parentId) {
+        h5 = horizonItems.find((h) => h.level === 5 && h.id === h3!.parentId);
+      }
+      if (!h5 && h4?.lifeDomain) {
+        h5 = horizonItems.find((h) => h.level === 5 && h.lifeDomain === h4!.lifeDomain);
+      }
+
+      return { 5: h5, 4: h4, 2: h2, 3: h3 };
+    };
+
+    const getSubtitle = (item: HorizonItem): string | undefined => {
+      if (item.level === 5 || item.level === 4) return item.lifeDomain;
+      if (item.level === 2) return getHorizonItemDomain(item, horizonItems);
+      if (item.level === 3) {
+        if (groupBy === 'h3' && item.parentId) {
+          const parentArea = horizonItems.find((h) => h.level === 2 && h.id === item.parentId);
+          if (parentArea) return parentArea.title;
+        }
+        return getHorizonItemDomain(item, horizonItems);
+      }
+      return undefined;
+    };
+
+    const roots = new Map<string, CockpitHorizonGroup>();
+    const nodeMap = new Map<string, CockpitHorizonGroup>();
+    const childMaps = new Map<string, Map<string, CockpitHorizonGroup>>();
+
+    const unalignedId = '__unaligned__';
+    const ensureUnaligned = () => {
+      if (!roots.has(unalignedId)) {
+        roots.set(unalignedId, {
+          id: unalignedId,
+          level: 'unaligned',
+          title: groupBy === 'h3' ? 'Direct & Unaligned (No H3 Goal)' : 'Unaligned / Operational',
+          subtitle: 'Standalone actions & unlinked projects',
+          isUnaligned: true,
+          children: [],
+          projects: [],
+          totalProjects: 0,
+          totalActions: 0,
+          stalledCount: 0,
+        });
+      }
+      return roots.get(unalignedId)!;
+    };
+
+    const getOrCreateNode = (
+      item: HorizonItem,
+      parentNode: CockpitHorizonGroup | null
+    ): CockpitHorizonGroup => {
+      const existing = nodeMap.get(item.id);
+      if (existing) return existing;
+
+      const node: CockpitHorizonGroup = {
+        id: item.id,
+        level: item.level,
+        title: item.title,
+        subtitle: getSubtitle(item),
+        isUnaligned: false,
+        horizonItem: item,
+        children: [],
+        projects: [],
+        totalProjects: 0,
+        totalActions: 0,
+        stalledCount: 0,
+      };
+      nodeMap.set(item.id, node);
+
+      if (!parentNode) {
+        roots.set(item.id, node);
+      } else {
+        if (!childMaps.has(parentNode.id)) {
+          childMaps.set(parentNode.id, new Map());
+        }
+        childMaps.get(parentNode.id)!.set(item.id, node);
+      }
+      return node;
+    };
+
+    cockpitProjectGroups.forEach((projGroup) => {
+      if (projGroup.isStandalone || !projGroup.project) {
+        ensureUnaligned().projects.push(projGroup);
+        return;
+      }
+
+      const chain = resolveChain(projGroup.project);
+      // Keep only the resolved horizon nodes matching the selected top-down sequence
+      const pathItems = levelSequence
+        .map((lvl) => chain[lvl])
+        .filter((item): item is HorizonItem => Boolean(item));
+
+      if (pathItems.length === 0) {
+        ensureUnaligned().projects.push(projGroup);
+        return;
+      }
+
+      let currentParent: CockpitHorizonGroup | null = null;
+      pathItems.forEach((item) => {
+        currentParent = getOrCreateNode(item, currentParent);
+      });
+      currentParent!.projects.push(projGroup);
+    });
+
+    const levelRank = (lvl: HorizonLevel | 'unaligned') => {
+      if (lvl === 'unaligned') return -1;
+      const idx = levelSequence.indexOf(lvl);
+      return idx === -1 ? 0 : levelSequence.length - idx;
+    };
+
+    const finalizeNode = (node: CockpitHorizonGroup): CockpitHorizonGroup => {
+      const childMap = childMaps.get(node.id);
+      const sortedChildren = childMap
+        ? Array.from(childMap.values()).map(finalizeNode).sort((a, b) => {
+            if (a.isUnaligned) return 1;
+            if (b.isUnaligned) return -1;
+            const rankDiff = levelRank(b.level) - levelRank(a.level);
+            if (rankDiff !== 0) return rankDiff;
+            return a.title.localeCompare(b.title);
+          })
+        : [];
+
+      const sortedProjects = [...node.projects].sort((a, b) => {
+        if (a.isStandalone) return 1;
+        if (b.isStandalone) return -1;
+        if (a.actions.length === 0 && b.actions.length > 0) return -1;
+        if (b.actions.length === 0 && a.actions.length > 0) return 1;
+        return a.title.localeCompare(b.title);
+      });
+
+      const directRealProjects = sortedProjects.filter((p) => !p.isStandalone).length;
+      const directActions = sortedProjects.reduce((sum, p) => sum + p.actions.length, 0);
+      const directStalled = sortedProjects.filter((p) => !p.isStandalone && p.actions.length === 0).length;
+
+      return {
+        ...node,
+        children: sortedChildren,
+        projects: sortedProjects,
+        totalProjects: directRealProjects + sortedChildren.reduce((sum, c) => sum + c.totalProjects, 0),
+        totalActions: directActions + sortedChildren.reduce((sum, c) => sum + c.totalActions, 0),
+        stalledCount: directStalled + sortedChildren.reduce((sum, c) => sum + c.stalledCount, 0),
+      };
+    };
+
+    return Array.from(roots.values())
+      .map(finalizeNode)
+      .sort((a, b) => {
+        if (a.isUnaligned) return 1;
+        if (b.isUnaligned) return -1;
+        const rankDiff = levelRank(b.level) - levelRank(a.level);
+        if (rankDiff !== 0) return rankDiff;
+        return a.title.localeCompare(b.title);
+      });
+  }, [cockpitProjectGroups, horizonItems, groupBy]);
+
   const toggleProjectCollapse = (projectId: string) => {
     trackButtonClick('toggle_project_collapse', 'cockpit_project_group', { project_id: projectId });
     setCollapsedProjectIds((prev) => {
@@ -341,22 +577,49 @@ export const DashboardView: React.FC = () => {
     });
   };
 
+  const toggleHorizonCollapse = (horizonId: string) => {
+    trackButtonClick('toggle_horizon_collapse', 'cockpit_horizon_group', { horizon_id: horizonId });
+    setCollapsedHorizonIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(horizonId)) {
+        next.delete(horizonId);
+      } else {
+        next.add(horizonId);
+      }
+      return next;
+    });
+  };
+
   const expandAllProjects = () => {
     trackButtonClick('cockpit_expand_all_projects', 'cockpit_controls');
+    setCollapsedHorizonIds(new Set());
     setCollapsedProjectIds(new Set());
   };
 
   const collapseAllProjects = () => {
     trackButtonClick('cockpit_collapse_all_projects', 'cockpit_controls');
+    if (groupBy !== 'h1') {
+      const allHorizonIds = new Set<string>();
+      const collectIds = (nodes: CockpitHorizonGroup[]) => {
+        nodes.forEach((n) => {
+          allHorizonIds.add(n.id);
+          if (n.children.length > 0) collectIds(n.children);
+        });
+      };
+      collectIds(cockpitHorizonGroups);
+      setCollapsedHorizonIds(allHorizonIds);
+    }
     const allIds = new Set(cockpitProjectGroups.map((g) => g.id));
     setCollapsedProjectIds(allIds);
   };
 
-  // Horizons breakdown counts
+  // Horizons breakdown counts (active only)
   const horizonCounts = useMemo(() => {
     const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 };
     horizonItems.forEach((h) => {
-      if (counts[h.level] !== undefined) counts[h.level]++;
+      const isCompleted =
+        h.status === 'achieved' || h.status === 'archived' || (h.status as string) === 'completed';
+      if (!isCompleted && counts[h.level] !== undefined) counts[h.level]++;
     });
     counts[1] = projects.filter((p) => p.status === 'active').length;
     counts[0] = nextActionsCount;
@@ -406,13 +669,30 @@ export const DashboardView: React.FC = () => {
     setNewActionInput((prev) => ({ ...prev, [projectId]: '' }));
     setActiveAddProjectId(null);
 
-    // Auto-expand this project so user immediately sees their new action
+    // Auto-expand this project and its ancestor horizons so user immediately sees their new action
     if (!isStandalone) {
       setCollapsedProjectIds((prev) => {
         const next = new Set(prev);
         next.delete(projectId);
         return next;
       });
+      const findPath = (nodes: CockpitHorizonGroup[], targetId: string, path: string[]): string[] | null => {
+        for (const n of nodes) {
+          const nextPath = [...path, n.id];
+          if (n.projects.some((p) => p.id === targetId)) return nextPath;
+          const found = findPath(n.children, targetId, nextPath);
+          if (found) return found;
+        }
+        return null;
+      };
+      const ancestorIds = findPath(cockpitHorizonGroups, projectId, []);
+      if (ancestorIds && ancestorIds.length > 0) {
+        setCollapsedHorizonIds((prev) => {
+          const next = new Set(prev);
+          ancestorIds.forEach((id) => next.delete(id));
+          return next;
+        });
+      }
     }
   };
 
@@ -715,22 +995,64 @@ export const DashboardView: React.FC = () => {
               {/* Action Count indicator */}
               <span className="text-xs text-gray-400 hidden sm:inline">
                 <strong className="text-gray-200">{actionableItems.length}</strong> {actionableItems.length === 1 ? 'action' : 'actions'}
-                {cockpitProjectGroups.length > 0 && (
+                {groupBy !== 'h1' && cockpitHorizonGroups.length > 0 ? (
+                  <> across <strong className="text-gray-200">{cockpitHorizonGroups.length}</strong> {groupBy.toUpperCase()} {cockpitHorizonGroups.length === 1 ? 'group' : 'groups'}</>
+                ) : cockpitProjectGroups.length > 0 ? (
                   <> across <strong className="text-gray-200">{cockpitProjectGroups.length}</strong> {cockpitProjectGroups.length === 1 ? 'project' : 'projects'}</>
-                )}
+                ) : null}
               </span>
             </div>
 
-            {/* Right Controls: Expand/Collapse All Icons + New Action (+) Icon */}
-            <div className="flex items-center gap-1.5">
-              {cockpitProjectGroups.length > 1 && (
-                <div className="flex items-center gap-1 mr-0.5">
+            {/* Right Controls: Group by Horizon Toggle + Expand/Collapse All Icons + New Action (+) Icon */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Group By Horizon Segmented Toggle */}
+              <div
+                className="flex items-center bg-[#161616] border border-[#2A2A2A] rounded-lg p-0.5 text-[11px] font-mono"
+                role="group"
+                aria-label="Group cockpit by horizon"
+              >
+                <span className="text-[10px] text-gray-500 font-sans font-medium px-1.5 hidden md:inline">
+                  Group:
+                </span>
+                {([
+                  { id: 'h5', label: 'H5', title: 'Top-down from H5 Purpose (H5 → H4 → H2 → H3 → H1)' },
+                  { id: 'h4', label: 'H4', title: 'Top-down from H4 Vision (H4 → H2 → H3 → H1)' },
+                  { id: 'h3', label: 'H3', title: 'Group by H3 Goals (H3 → H1)' },
+                  { id: 'h2', label: 'H2', title: 'Top-down from H2 Areas (H2 → H3 → H1)' },
+                  { id: 'h1', label: 'H1', title: 'Group by H1 Projects (10,000 ft)' },
+                ] as const).map((opt) => {
+                  const isActive = groupBy === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        trackButtonClick(`cockpit_group_by_${opt.id}`, 'cockpit_controls');
+                        trackFilterChange('cockpit_group_by', opt.id, 'cockpit');
+                        setGroupBy(opt.id);
+                      }}
+                      className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#C5A47E] text-black shadow-xs'
+                          : 'text-gray-400 hover:text-gray-200 hover:bg-[#222222]'
+                      }`}
+                      title={opt.title}
+                      aria-pressed={isActive}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(cockpitProjectGroups.length > 1 || cockpitHorizonGroups.length > 1) && (
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={expandAllProjects}
                     className="p-1.5 rounded-lg bg-[#161616] hover:bg-[#1E1E1E] border border-[#2A2A2A] hover:border-[#C5A47E]/40 text-gray-400 hover:text-[#C5A47E] transition-colors cursor-pointer"
-                    title="Expand all projects"
-                    aria-label="Expand all projects"
+                    title="Expand all groups"
+                    aria-label="Expand all groups"
                   >
                     <ChevronsDown className="w-3.5 h-3.5" />
                   </button>
@@ -738,8 +1060,8 @@ export const DashboardView: React.FC = () => {
                     type="button"
                     onClick={collapseAllProjects}
                     className="p-1.5 rounded-lg bg-[#161616] hover:bg-[#1E1E1E] border border-[#2A2A2A] hover:border-[#C5A47E]/40 text-gray-400 hover:text-[#C5A47E] transition-colors cursor-pointer"
-                    title="Collapse all projects"
-                    aria-label="Collapse all projects"
+                    title="Collapse all groups"
+                    aria-label="Collapse all groups"
                   >
                     <ChevronsUp className="w-3.5 h-3.5" />
                   </button>
@@ -761,7 +1083,7 @@ export const DashboardView: React.FC = () => {
             </div>
           </div>
 
-          {/* Action List Display (Grouped by Project) */}
+          {/* Action List Display (Grouped by Horizon or Project) */}
           <div className="space-y-3">
             {actionableItems.length === 0 ? (
               <div className="bg-[#121212] rounded-xl border border-dashed border-[#242424] p-8 text-center">
@@ -782,51 +1104,64 @@ export const DashboardView: React.FC = () => {
                   </button>
                 )}
               </div>
-            ) : (
-              <div className="space-y-3">
-                {cockpitProjectGroups.map((group) => {
-                  const isCollapsed = collapsedProjectIds.has(group.id);
+            ) : (() => {
+              const renderProjectCard = (
+                group: CockpitProjectGroup,
+                ancestorLevels: Set<HorizonLevel> = new Set()
+              ) => {
+                const isCollapsed = collapsedProjectIds.has(group.id);
+                const showGoalBadge = group.goalTitle && !ancestorLevels.has(3);
+                const showAreaBadge = group.areaTitle && !group.goalTitle && !ancestorLevels.has(2);
 
-                  return (
+                return (
+                  <div
+                    key={group.id}
+                    className="bg-[#121212] rounded-lg border border-[#242424] overflow-hidden transition-all shadow-xs"
+                  >
+                    {/* Project Header */}
                     <div
-                      key={group.id}
-                      className="bg-[#121212] rounded-lg border border-[#242424] overflow-hidden transition-all shadow-xs"
+                      onClick={() => toggleProjectCollapse(group.id)}
+                      className="px-3 py-2 bg-[#161616] hover:bg-[#1a1a1a] border-b border-[#222222] flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
                     >
-                      {/* Project Header */}
-                      <div
-                        onClick={() => toggleProjectCollapse(group.id)}
-                        className="px-3 py-2 bg-[#161616] hover:bg-[#1a1a1a] border-b border-[#222222] flex items-center justify-between gap-2 cursor-pointer select-none transition-colors"
-                      >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <button
-                            type="button"
-                            className="text-gray-400 hover:text-white p-0.5 rounded transition-transform shrink-0"
-                          >
-                            {isCollapsed ? (
-                              <ChevronRight className="w-4 h-4 text-gray-400" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4 text-[#C5A47E]" />
-                            )}
-                          </button>
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          className="text-gray-400 hover:text-white p-0.5 rounded transition-transform shrink-0"
+                        >
+                          {isCollapsed ? (
+                            <ChevronRight className="w-4 h-4 text-gray-400" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[#C5A47E]" />
+                          )}
+                        </button>
 
-                          <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
-                            <span className="text-xs sm:text-sm font-bold text-white tracking-wide truncate">
-                              {group.title}
+                        <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+                          <span className="text-xs sm:text-sm font-bold text-white tracking-wide truncate">
+                            {group.title}
+                          </span>
+
+                          {showGoalBadge && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-950/40 border border-sky-800/30 text-sky-300 truncate max-w-[160px]">
+                              H3: {group.goalTitle}
                             </span>
-
-                            {group.goalTitle && (
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#C5A47E]/10 border border-[#C5A47E]/20 text-[#C5A47E] truncate max-w-[140px]">
-                                H3: {group.goalTitle}
-                              </span>
-                            )}
-                            {group.areaTitle && !group.goalTitle && (
-                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/40 border border-emerald-800/30 text-emerald-300 truncate max-w-[140px]">
-                                H2: {group.areaTitle}
-                              </span>
-                            )}
-                          </div>
+                          )}
+                          {showAreaBadge && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950/40 border border-emerald-800/30 text-emerald-300 truncate max-w-[160px]">
+                              H2: {group.areaTitle}
+                            </span>
+                          )}
+                          {!group.isStandalone && group.actions.length === 0 && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-800/40 text-amber-300 shrink-0">
+                              Stalled
+                            </span>
+                          )}
                         </div>
+                      </div>
 
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-mono text-gray-500 hidden sm:inline">
+                          {group.actions.length}
+                        </span>
                         {/* Add Action (+) Icon on Project Header */}
                         <button
                           type="button"
@@ -854,187 +1189,378 @@ export const DashboardView: React.FC = () => {
                           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                         </button>
                       </div>
+                    </div>
 
-                      {/* Action Cards under Project */}
-                      {!isCollapsed && (
-                        <div className="p-2 space-y-1.5 bg-[#121212]">
-                          {/* Dynamic Add Action Input (only shown when clicking + icon on project header) */}
-                          {activeAddProjectId === group.id && (
-                            <div className="p-1.5 rounded-lg bg-[#181818] border border-[#C5A47E]/40 flex items-center gap-1.5 shadow-sm">
-                              <input
-                                type="text"
-                                autoFocus
-                                value={newActionInput[group.id] || ''}
-                                onChange={(e) =>
-                                  setNewActionInput((prev) => ({ ...prev, [group.id]: e.target.value }))
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    if (newActionInput[group.id]?.trim()) {
-                                      trackButtonClick('submit_inline_add_action', 'cockpit_project_group', { project_id: group.id });
-                                      handleAddProjectNextAction(group.id, group.isStandalone);
-                                    }
-                                  } else if (e.key === 'Escape') {
-                                    trackButtonClick('cancel_inline_add_action', 'cockpit_project_group', { project_id: group.id });
-                                    setActiveAddProjectId(null);
+                    {/* Action Cards under Project */}
+                    {!isCollapsed && (
+                      <div className="p-2 space-y-1.5 bg-[#121212]">
+                        {/* Dynamic Add Action Input (only shown when clicking + icon on project header) */}
+                        {activeAddProjectId === group.id && (
+                          <div className="p-1.5 rounded-lg bg-[#181818] border border-[#C5A47E]/40 flex items-center gap-1.5 shadow-sm">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={newActionInput[group.id] || ''}
+                              onChange={(e) =>
+                                setNewActionInput((prev) => ({ ...prev, [group.id]: e.target.value }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  if (newActionInput[group.id]?.trim()) {
+                                    trackButtonClick('submit_inline_add_action', 'cockpit_project_group', { project_id: group.id });
+                                    handleAddProjectNextAction(group.id, group.isStandalone);
                                   }
-                                }}
-                                placeholder={`+ Next action for ${group.isStandalone ? 'standalone' : group.title}...`}
-                                className="flex-1 text-xs px-2.5 py-1.5 bg-[#141414] border border-[#2B2B2B] hover:border-[#444] focus:border-[#C5A47E] focus:outline-hidden rounded-md text-gray-200 placeholder-gray-500 transition-colors"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  trackButtonClick('submit_inline_add_action', 'cockpit_project_group', { project_id: group.id });
-                                  handleAddProjectNextAction(group.id, group.isStandalone);
-                                }}
-                                disabled={!newActionInput[group.id]?.trim()}
-                                className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all ${
-                                  newActionInput[group.id]?.trim()
-                                    ? 'bg-[#C5A47E] text-black hover:bg-[#d4b48d] cursor-pointer shadow-xs'
-                                    : 'bg-[#1C1C1C] text-gray-500 cursor-not-allowed border border-[#242424]'
-                                }`}
-                                title="Add Action"
-                              >
-                                Add
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
+                                } else if (e.key === 'Escape') {
                                   trackButtonClick('cancel_inline_add_action', 'cockpit_project_group', { project_id: group.id });
                                   setActiveAddProjectId(null);
-                                }}
-                                className="p-1 text-gray-400 hover:text-white rounded hover:bg-[#252525] transition-colors cursor-pointer"
-                                title="Cancel (Esc)"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
-                          {group.actions.map((action) => {
-                            const streak = action.isRecurring ? getActionStreakInfo(action) : null;
-                            const isCompletedToday = Boolean(streak?.completedToday);
-                            const isDone = action.isRecurring ? isCompletedToday : Boolean(action.completed);
+                                }
+                              }}
+                              placeholder={`+ Next action for ${group.isStandalone ? 'standalone' : group.title}...`}
+                              className="flex-1 text-xs px-2.5 py-1.5 bg-[#141414] border border-[#2B2B2B] hover:border-[#444] focus:border-[#C5A47E] focus:outline-hidden rounded-md text-gray-200 placeholder-gray-500 transition-colors"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                trackButtonClick('submit_inline_add_action', 'cockpit_project_group', { project_id: group.id });
+                                handleAddProjectNextAction(group.id, group.isStandalone);
+                              }}
+                              disabled={!newActionInput[group.id]?.trim()}
+                              className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-all ${
+                                newActionInput[group.id]?.trim()
+                                  ? 'bg-[#C5A47E] text-black hover:bg-[#d4b48d] cursor-pointer shadow-xs'
+                                  : 'bg-[#1C1C1C] text-gray-500 cursor-not-allowed border border-[#242424]'
+                              }`}
+                              title="Add Action"
+                            >
+                              Add
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                trackButtonClick('cancel_inline_add_action', 'cockpit_project_group', { project_id: group.id });
+                                setActiveAddProjectId(null);
+                              }}
+                              className="p-1 text-gray-400 hover:text-white rounded hover:bg-[#252525] transition-colors cursor-pointer"
+                              title="Cancel (Esc)"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                        {group.actions.map((action) => {
+                          const streak = action.isRecurring ? getActionStreakInfo(action) : null;
+                          const isCompletedToday = Boolean(streak?.completedToday);
+                          const isDone = action.isRecurring ? isCompletedToday : Boolean(action.completed);
 
-                            return (
-                              <div
-                                key={action.id}
-                                className={`py-1.5 px-2.5 rounded-lg border transition-all flex items-center justify-between gap-2.5 group ${
-                                  action.isRecurring
-                                    ? isDone
-                                      ? 'bg-[#151515] border-[#222222] opacity-80'
-                                      : 'bg-[#161616] border-amber-900/30 hover:border-amber-700/50'
-                                    : 'bg-[#151515] hover:bg-[#181818] border-[#222222] hover:border-[#333333]'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      trackButtonClick('toggle_action_checkbox', 'cockpit_action_card', {
-                                        action_id: action.id,
-                                        is_recurring: action.isRecurring,
-                                        will_be_done: !isDone,
-                                      });
-                                      toggleActionComplete(action.id);
-                                    }}
-                                    className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                                      isDone
-                                        ? 'bg-[#C5A47E] border-[#C5A47E] text-black'
-                                        : 'border-neutral-600 hover:border-[#C5A47E] text-transparent hover:text-[#C5A47E]'
-                                    }`}
-                                    title={
-                                      action.isRecurring
-                                        ? isCompletedToday
-                                          ? 'Completed today (click to undo)'
-                                          : 'Log completion for today'
-                                        : 'Mark complete'
-                                    }
-                                  >
-                                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                                  </button>
-
-                                  <span
-                                    onClick={() => {
-                                      trackButtonClick('edit_action_title', 'cockpit_action_card', { action_id: action.id });
-                                      setEditingAction(action);
-                                    }}
-                                    className={`text-xs sm:text-sm font-medium leading-tight truncate hover:text-[#C5A47E] cursor-pointer transition-colors ${
-                                      isDone ? 'text-gray-400' : 'text-gray-200'
-                                    }`}
-                                    title={action.title}
-                                  >
-                                    {action.title}
-                                  </span>
-
-                                  {/* Compact Streak/Recurring indicator */}
-                                  {action.isRecurring && streak && (
-                                    <span
-                                      className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${
-                                        isCompletedToday
-                                          ? 'bg-emerald-950/40 border-emerald-800/30 text-emerald-400'
-                                          : 'bg-amber-500/10 border-amber-500/20 text-amber-300'
-                                      }`}
-                                      title={`Target: ${action.recurrence?.label || 'Recurring routine'}`}
-                                    >
-                                      <Flame className="w-2.5 h-2.5 text-orange-400 fill-orange-400/20" />
-                                      <span>
-                                        {streak.currentStreak > 0
-                                          ? `${streak.currentStreak}d`
-                                          : action.recurrence?.label || 'Recurring'}
-                                      </span>
-                                      {isCompletedToday && <span className="text-[9px] font-bold">✓</span>}
-                                    </span>
-                                  )}
-
-                                  {/* Compact Due Date indicator */}
-                                  {action.dueDate && (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-950/40 border border-rose-800/30 text-rose-300 shrink-0">
-                                      <Clock className="w-2.5 h-2.5" />
-                                      <span>{action.dueDate}</span>
-                                    </span>
-                                  )}
-
-                                  {/* Tags only shown when showTags toggle is active */}
-                                  {showTags && action.tags && action.tags.length > 0 && (
-                                    <div className="flex items-center gap-1 shrink-0 overflow-hidden">
-                                      {action.tags.slice(0, 3).map((tag) => (
-                                        <span
-                                          key={tag}
-                                          className="text-[10px] px-1.5 py-0.2 rounded bg-[#1e1e1e] border border-[#2b2b2b] text-gray-400"
-                                        >
-                                          {tag}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-
+                          return (
+                            <div
+                              key={action.id}
+                              className={`py-1.5 px-2.5 rounded-lg border transition-all flex items-center justify-between gap-2.5 group ${
+                                action.isRecurring
+                                  ? isDone
+                                    ? 'bg-[#151515] border-[#222222] opacity-80'
+                                    : 'bg-[#161616] border-amber-900/30 hover:border-amber-700/50'
+                                  : 'bg-[#151515] hover:bg-[#181818] border-[#222222] hover:border-[#333333]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 flex-1 min-w-0">
                                 <button
                                   type="button"
-                                  onClick={() => setEditingAction(action)}
-                                  className="opacity-0 group-hover:opacity-100 p-1 text-gray-500 hover:text-[#C5A47E] rounded transition-opacity cursor-pointer shrink-0"
-                                  title="Edit Action"
+                                  onClick={() => {
+                                    trackButtonClick('toggle_action_checkbox', 'cockpit_action_card', {
+                                      action_id: action.id,
+                                      is_recurring: action.isRecurring,
+                                      will_be_done: !isDone,
+                                    });
+                                    toggleActionComplete(action.id);
+                                  }}
+                                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                                    isDone
+                                      ? 'bg-[#C5A47E] border-[#C5A47E] text-black'
+                                      : 'border-neutral-600 hover:border-[#C5A47E] text-transparent hover:text-[#C5A47E]'
+                                  }`}
+                                  title={
+                                    action.isRecurring
+                                      ? isCompletedToday
+                                        ? 'Completed today (click to undo)'
+                                        : 'Log completion for today'
+                                      : 'Mark complete'
+                                  }
                                 >
-                                  <Edit3 className="w-3 h-3" />
+                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
                                 </button>
-                              </div>
-                            );
-                          })}
 
-                          {group.actions.length === 0 && activeAddProjectId !== group.id && (
-                            <div className="py-1 px-2 text-[11px] text-gray-500 italic text-center">
-                              No active actions
+                                <span
+                                  onClick={() => {
+                                    trackButtonClick('edit_action_title', 'cockpit_action_card', { action_id: action.id });
+                                    setEditingAction(action);
+                                  }}
+                                  className={`text-xs sm:text-sm font-medium leading-tight truncate hover:text-[#C5A47E] cursor-pointer transition-colors ${
+                                    isDone ? 'text-gray-400' : 'text-gray-200'
+                                  }`}
+                                  title={action.title}
+                                >
+                                  {action.title}
+                                </span>
+
+                                {/* Compact Streak/Recurring indicator */}
+                                {action.isRecurring && streak && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${
+                                      isCompletedToday
+                                        ? 'bg-emerald-950/40 border-emerald-800/30 text-emerald-400'
+                                        : 'bg-amber-500/10 border-amber-500/20 text-amber-300'
+                                    }`}
+                                    title={`Target: ${action.recurrence?.label || 'Recurring routine'}`}
+                                  >
+                                    <Flame className="w-2.5 h-2.5 text-orange-400 fill-orange-400/20" />
+                                    <span>
+                                      {streak.currentStreak > 0
+                                        ? `${streak.currentStreak}d`
+                                        : action.recurrence?.label || 'Recurring'}
+                                    </span>
+                                    {isCompletedToday && <span className="text-[9px] font-bold">✓</span>}
+                                  </span>
+                                )}
+
+                                {/* Compact Due Date indicator */}
+                                {action.dueDate && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-950/40 border border-rose-800/30 text-rose-300 shrink-0">
+                                    <Clock className="w-2.5 h-2.5" />
+                                    <span>{action.dueDate}</span>
+                                  </span>
+                                )}
+
+                                {/* Tags only shown when showTags toggle is active */}
+                                {showTags && action.tags && action.tags.length > 0 && (
+                                  <div className="flex items-center gap-1 shrink-0 overflow-hidden">
+                                    {action.tags.slice(0, 3).map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className="text-[10px] px-1.5 py-0.2 rounded bg-[#1e1e1e] border border-[#2b2b2b] text-gray-400"
+                                      >
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setEditingAction(action)}
+                                className="opacity-0 group-hover:opacity-100 p-1 text-gray-500 hover:text-[#C5A47E] rounded transition-opacity cursor-pointer shrink-0"
+                                title="Edit Action"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                              </button>
                             </div>
+                          );
+                        })}
+
+                        {group.actions.length === 0 && activeAddProjectId !== group.id && (
+                          <div className="py-1 px-2 text-[11px] text-gray-500 italic text-center">
+                            No active actions
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              if (groupBy === 'h1') {
+                return (
+                  <div className="space-y-3">
+                    {cockpitProjectGroups.map((g) => renderProjectCard(g))}
+                  </div>
+                );
+              }
+
+              const getHorizonStyle = (level: HorizonLevel | 'unaligned') => {
+                const accentBorder =
+                  level === 5
+                    ? 'border-l-[#C5A47E]'
+                    : level === 4
+                    ? 'border-l-indigo-500'
+                    : level === 3
+                    ? 'border-l-sky-500'
+                    : level === 2
+                    ? 'border-l-emerald-500'
+                    : 'border-l-neutral-600';
+                const HorizonIcon =
+                  level === 5
+                    ? Compass
+                    : level === 4
+                    ? Eye
+                    : level === 3
+                    ? Target
+                    : level === 2
+                    ? ShieldCheck
+                    : Layers;
+                const iconColor =
+                  level === 5
+                    ? 'text-[#C5A47E]'
+                    : level === 4
+                    ? 'text-indigo-400'
+                    : level === 3
+                    ? 'text-sky-400'
+                    : level === 2
+                    ? 'text-emerald-400'
+                    : 'text-gray-400';
+                return { accentBorder, HorizonIcon, iconColor };
+              };
+
+              const renderHorizonNode = (
+                hGroup: CockpitHorizonGroup,
+                depth: number,
+                parentAncestors: Set<HorizonLevel>
+              ): React.ReactNode => {
+                const isHorizonCollapsed = collapsedHorizonIds.has(hGroup.id);
+                const def = typeof hGroup.level === 'number' ? HORIZON_DEFINITIONS[hGroup.level] : null;
+                const { accentBorder, HorizonIcon, iconColor } = getHorizonStyle(hGroup.level);
+
+                const nextAncestors = new Set(parentAncestors);
+                if (typeof hGroup.level === 'number') {
+                  nextAncestors.add(hGroup.level);
+                }
+
+                if (depth === 0) {
+                  return (
+                    <section
+                      key={hGroup.id}
+                      className={`bg-[#101010] rounded-xl border border-[#242424] border-l-2 ${accentBorder} overflow-hidden shadow-md`}
+                    >
+                      {/* Top-level Horizon Group Header */}
+                      <button
+                        type="button"
+                        onClick={() => toggleHorizonCollapse(hGroup.id)}
+                        className="w-full px-3.5 py-2.5 bg-[#151515] hover:bg-[#191919] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer select-none"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {isHorizonCollapsed ? (
+                            <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                          ) : (
+                            <ChevronDown className={`w-4 h-4 shrink-0 ${iconColor}`} />
                           )}
+                          <HorizonIcon className={`w-4 h-4 shrink-0 ${iconColor}`} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded border shrink-0 ${
+                                  def ? def.color.badge : 'bg-neutral-800/80 text-gray-400 border-neutral-700/60'
+                                }`}
+                              >
+                                {hGroup.isUnaligned ? 'Other' : `H${hGroup.level}`}
+                              </span>
+                              <h3 className="text-xs sm:text-sm font-bold text-white font-serif truncate">
+                                {hGroup.title}
+                              </h3>
+                            </div>
+                            {hGroup.subtitle && (
+                              <span className="text-[11px] text-gray-500 block truncate mt-0.5">
+                                {hGroup.subtitle}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0 text-[10px] font-mono">
+                          {hGroup.stalledCount > 0 && (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-amber-950/60 border border-amber-800/40 text-amber-300 font-bold"
+                              title={`${hGroup.stalledCount} stalled project${hGroup.stalledCount === 1 ? '' : 's'}`}
+                            >
+                              {hGroup.stalledCount} stalled
+                            </span>
+                          )}
+                          <span className="text-gray-400 hidden sm:inline">
+                            {hGroup.totalProjects > 0 ? `${hGroup.totalProjects}p · ` : ''}
+                            {hGroup.totalActions}a
+                          </span>
+                          <span className="text-gray-400 sm:hidden">
+                            {hGroup.totalActions}
+                          </span>
+                        </div>
+                      </button>
+
+                      {/* Nested Horizon Children & Direct Projects */}
+                      {!isHorizonCollapsed && (
+                        <div className="p-2.5 space-y-2 border-t border-[#1e1e1e]">
+                          {hGroup.children.map((child) => renderHorizonNode(child, depth + 1, nextAncestors))}
+                          {hGroup.projects.map((proj) => renderProjectCard(proj, nextAncestors))}
                         </div>
                       )}
-                    </div>
+                    </section>
                   );
-                })}
-              </div>
-            )}
+                }
+
+                // Slim nested sub-horizon section
+                return (
+                  <div key={hGroup.id} className="space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleHorizonCollapse(hGroup.id)}
+                      className={`w-full px-2.5 py-1.5 rounded-lg bg-[#141414] hover:bg-[#191919] border border-[#1f1f1f] border-l-2 ${accentBorder} flex items-center justify-between gap-2 text-left transition-colors cursor-pointer select-none`}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        {isHorizonCollapsed ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+                        ) : (
+                          <ChevronDown className={`w-3.5 h-3.5 shrink-0 ${iconColor}`} />
+                        )}
+                        <HorizonIcon className={`w-3.5 h-3.5 shrink-0 ${iconColor}`} />
+                        <span
+                          className={`text-[9px] font-mono font-bold uppercase px-1 py-0.2 rounded border shrink-0 ${
+                            def ? def.color.badge : 'bg-neutral-800/80 text-gray-400 border-neutral-700/60'
+                          }`}
+                        >
+                          H{hGroup.level}
+                        </span>
+                        <span
+                          className="text-xs font-semibold text-gray-200 truncate"
+                          title={hGroup.title}
+                        >
+                          {hGroup.title}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono">
+                        {hGroup.stalledCount > 0 && (
+                          <span
+                            className="px-1 py-0.2 rounded bg-amber-950/60 border border-amber-800/40 text-amber-300 font-bold"
+                            title={`${hGroup.stalledCount} stalled project${hGroup.stalledCount === 1 ? '' : 's'}`}
+                          >
+                            {hGroup.stalledCount} stalled
+                          </span>
+                        )}
+                        <span className="text-gray-500 hidden sm:inline">
+                          {hGroup.totalProjects > 0 ? `${hGroup.totalProjects}p · ` : ''}
+                          {hGroup.totalActions}a
+                        </span>
+                        <span className="text-gray-500 sm:hidden">
+                          {hGroup.totalActions}
+                        </span>
+                      </div>
+                    </button>
+
+                    {!isHorizonCollapsed && (
+                      <div className="pl-2.5 ml-2 border-l border-[#242424] space-y-1.5">
+                        {hGroup.children.map((child) => renderHorizonNode(child, depth + 1, nextAncestors))}
+                        {hGroup.projects.map((proj) => renderProjectCard(proj, nextAncestors))}
+                      </div>
+                    )}
+                  </div>
+                );
+              };
+
+              return (
+                <div className="space-y-4">
+                  {cockpitHorizonGroups.map((hGroup) => renderHorizonNode(hGroup, 0, new Set()))}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
