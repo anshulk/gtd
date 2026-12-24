@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GTDProvider, useGTD } from './context/GTDContext';
 import { trackPageView, trackModalEvent, trackButtonClick } from './services/analytics';
+import { parseRouteFromLocation, tabToHash, getTabTitle } from './utils/routes';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
 import { HorizonsView } from './components/HorizonsView';
@@ -17,6 +18,7 @@ import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { ProjectDetailModal } from './components/ProjectDetailModal';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { TermsOfServiceView } from './components/TermsOfServiceView';
+import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { 
   LayoutDashboard, 
   Layers, 
@@ -29,11 +31,17 @@ import {
   Shield,
   FileText,
   Link2,
-  ChevronDown
+  ChevronDown,
+  Sparkles,
+  Trash2,
+  X,
+  HardDrive,
+  Download
 } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
   const [footerLinksOpen, setFooterLinksOpen] = useState(false);
+  const [showClearDemoConfirm, setShowClearDemoConfirm] = useState(false);
   const {
     user,
     authModalOpen,
@@ -47,6 +55,20 @@ const MainAppContent: React.FC = () => {
     weeklyReviewOpen,
     setWeeklyReviewOpen,
     setQuickCaptureOpen,
+    clearAllData,
+    isUsingSampleData,
+    demoBannerDismissed,
+    dismissDemoBanner,
+    showFirstProjectBackupNudge,
+    dismissFirstProjectBackupNudge,
+    completedToast,
+    undoCompletedAction,
+    dismissCompletedToast,
+    exportData,
+    horizonItems = [],
+    projects = [],
+    actions = [],
+    reviews = [],
     nextActionsCount,
     stalledProjects,
     daysSinceLastReview,
@@ -84,22 +106,21 @@ const MainAppContent: React.FC = () => {
     if (installModalOpen) trackModalEvent('pwa_install', 'open');
   }, [installModalOpen]);
 
-  // Handle URL route deep linking (#privacy, ?tab=privacy, /privacy)
+  const isApplyingHistoryRouteRef = useRef(false);
+  const hasMountedRouteRef = useRef(false);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+
+  // Handle browser Back / Forward and hash deep links (#/review, #/projects, #/horizons, etc.)
   useEffect(() => {
     const handleUrlRoute = () => {
-      const hash = window.location.hash.toLowerCase();
-      const params = new URLSearchParams(window.location.search);
-      const tabParam = params.get('tab')?.toLowerCase();
-      const pathname = window.location.pathname.toLowerCase();
-
-      if (hash === '#privacy' || tabParam === 'privacy' || pathname === '/privacy') {
-        setActiveTab('privacy');
-      } else if (hash === '#terms' || tabParam === 'terms' || pathname === '/terms') {
-        setActiveTab('terms');
+      const nextTab = parseRouteFromLocation();
+      if (nextTab !== activeTabRef.current) {
+        isApplyingHistoryRouteRef.current = true;
+        setActiveTab(nextTab);
       }
     };
 
-    handleUrlRoute();
     window.addEventListener('hashchange', handleUrlRoute);
     window.addEventListener('popstate', handleUrlRoute);
     return () => {
@@ -108,23 +129,25 @@ const MainAppContent: React.FC = () => {
     };
   }, [setActiveTab]);
 
-  // Sync hash and document title when activeTab is privacy or terms
+  // Sync URL hash and document title when activeTab changes via in-app navigation
   useEffect(() => {
-    if (activeTab === 'privacy') {
-      document.title = 'Privacy Policy | GTD App';
-      if (window.location.hash !== '#privacy') {
-        window.history.replaceState(null, '', '#privacy');
-      }
-    } else if (activeTab === 'terms') {
-      document.title = 'Terms of Service | GTD App';
-      if (window.location.hash !== '#terms') {
-        window.history.replaceState(null, '', '#terms');
-      }
-    } else {
-      document.title = 'GTD App';
-      if (window.location.hash === '#privacy' || window.location.hash === '#terms') {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      }
+    document.title = getTabTitle(activeTab);
+
+    if (!hasMountedRouteRef.current) {
+      hasMountedRouteRef.current = true;
+      isApplyingHistoryRouteRef.current = false;
+      return;
+    }
+
+    if (isApplyingHistoryRouteRef.current) {
+      isApplyingHistoryRouteRef.current = false;
+      return;
+    }
+
+    const targetHash = tabToHash(activeTab);
+    if (window.location.hash !== targetHash) {
+      const nextUrl = `${window.location.pathname}${window.location.search}${targetHash}`;
+      window.history.pushState(null, '', nextUrl);
     }
   }, [activeTab]);
 
@@ -167,13 +190,52 @@ const MainAppContent: React.FC = () => {
         </div>
       )}
 
+      {/* First-Load Demo Data Banner */}
+      {isUsingSampleData && !demoBannerDismissed && activeTab !== 'privacy' && activeTab !== 'terms' && (
+        <div className="bg-[#151310] border-b border-[#3A3022] px-4 py-2 text-xs text-gray-300">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 text-[#C5A47E] shrink-0" />
+              <span className="leading-snug">
+                <strong className="text-white font-semibold">Demo data:</strong> Exploring with a sample workspace ({projects.length} projects, {actions.length} items).
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  trackButtonClick('demo_banner_clear_sample', 'demo_data_banner');
+                  setShowClearDemoConfirm(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#C5A47E]/15 hover:bg-[#C5A47E]/25 border border-[#C5A47E]/40 text-[#E5C9A3] font-semibold text-[11px] transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3 text-[#C5A47E]" />
+                <span>Clear sample data and start fresh</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  trackButtonClick('demo_banner_dismiss', 'demo_data_banner');
+                  dismissDemoBanner();
+                }}
+                className="p-1 text-gray-500 hover:text-gray-200 rounded transition-colors cursor-pointer"
+                title="Dismiss notice"
+                aria-label="Dismiss demo data notice"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-28 md:pb-12">
         <div key={activeTab} className="animate-fadeIn">
           {activeTab === 'dashboard' && <DashboardView />}
           {activeTab === 'horizons' && <HorizonsView />}
           {activeTab === 'projects' && <ProjectsView />}
-          {(activeTab === 'actions' || activeTab === 'inbox' || activeTab === 'waiting' || activeTab === 'someday') && (
+          {(activeTab === 'actions' || activeTab === 'inbox' || activeTab === 'waiting' || activeTab === 'someday' || activeTab === 'done') && (
             <NextActionsView initialSubTab={activeTab === 'actions' ? 'actions' : activeTab} />
           )}
           {activeTab === 'reviews' && <ReviewsView />}
@@ -360,12 +422,12 @@ const MainAppContent: React.FC = () => {
             setActiveTab('actions');
           }}
           className={`flex-1 flex flex-col items-center justify-center py-1 text-[10px] font-bold cursor-pointer transition-colors relative ${
-            (activeTab === 'actions' || activeTab === 'inbox' || activeTab === 'waiting' || activeTab === 'someday')
+            (activeTab === 'actions' || activeTab === 'inbox' || activeTab === 'waiting' || activeTab === 'someday' || activeTab === 'done')
               ? 'text-[#C5A47E]'
               : 'text-gray-400 hover:text-gray-200'
           }`}
         >
-          <CheckCircle2 className={`w-5 h-5 mb-0.5 ${(activeTab === 'actions' || activeTab === 'inbox' || activeTab === 'waiting' || activeTab === 'someday') ? 'text-[#C5A47E]' : 'text-gray-400'}`} />
+          <CheckCircle2 className={`w-5 h-5 mb-0.5 ${(activeTab === 'actions' || activeTab === 'inbox' || activeTab === 'waiting' || activeTab === 'someday' || activeTab === 'done') ? 'text-[#C5A47E]' : 'text-gray-400'}`} />
           <span>Actions</span>
           {nextActionsCount > 0 && (
             <span className="absolute top-0.5 right-2 px-1 py-0.2 text-[9px] font-bold bg-[#C5A47E] text-black rounded-full min-w-[14px] text-center">
@@ -399,6 +461,128 @@ const MainAppContent: React.FC = () => {
         projectId={selectedProjectId}
         onClose={() => setSelectedProjectId(null)}
       />
+      <ConfirmDeleteModal
+        isOpen={showClearDemoConfirm}
+        onClose={() => setShowClearDemoConfirm(false)}
+        onConfirm={() => {
+          clearAllData();
+          setShowClearDemoConfirm(false);
+        }}
+        title="Clear Sample Data & Start Fresh"
+        message={`This will remove the sample workspace (${horizonItems.length} horizon items, ${projects.length} projects, ${actions.length} items, and ${reviews.length} reviews) so you can start empty. You can always restore the sample template from Settings.`}
+        confirmLabel="Clear & Start Fresh"
+      />
+
+      {/* One-Time Backup Nudge After First Project (Local-Only Mode) */}
+      {showFirstProjectBackupNudge && !user && activeTab !== 'privacy' && activeTab !== 'terms' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:w-full sm:max-w-sm z-40 bg-[#171410] border border-[#5A462C] rounded-xl p-4 shadow-2xl animate-fadeIn"
+        >
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-700/40 text-amber-400 shrink-0">
+              <HardDrive className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <h4 className="text-xs font-bold text-white font-serif">
+                  Your first project is saved locally
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('backup_nudge_dismiss', 'first_project_backup_nudge');
+                    dismissFirstProjectBackupNudge();
+                  }}
+                  className="p-0.5 text-gray-500 hover:text-gray-200 rounded transition-colors cursor-pointer shrink-0"
+                  aria-label="Dismiss backup reminder"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] text-gray-300 mt-1 leading-relaxed">
+                Clearing browser data will erase it. Connect a Google Sheet for automatic backup, or download a JSON copy anytime.
+              </p>
+              <div className="flex items-center gap-2 mt-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('backup_nudge_connect_sheet', 'first_project_backup_nudge');
+                    dismissFirstProjectBackupNudge();
+                    setAuthModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C5A47E] hover:bg-[#b8946e] text-black font-bold text-[11px] transition-colors cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Connect Google Sheet</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('backup_nudge_export_json', 'first_project_backup_nudge');
+                    exportData();
+                    dismissFirstProjectBackupNudge();
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#222222] hover:bg-[#2A2A2A] border border-[#343434] text-gray-200 font-medium text-[11px] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-gray-400" />
+                  <span>Export JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('backup_nudge_got_it', 'first_project_backup_nudge');
+                    dismissFirstProjectBackupNudge();
+                  }}
+                  className="text-[11px] text-gray-400 hover:text-gray-200 px-1.5 py-1 transition-colors cursor-pointer"
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Completed Action Undo Toast */}
+      {completedToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-[#181818] border border-[#3A352C] rounded-xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-3 animate-fadeIn"
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="text-xs text-gray-200 truncate">
+              <strong className="text-white font-semibold">
+                {completedToast.progressLabel ||
+                  (completedToast.isRecurring ? 'Logged today:' : 'Completed:')}
+              </strong>{' '}
+              {completedToast.title}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                trackButtonClick('completed_toast_undo', 'completed_toast', { action_id: completedToast.id });
+                undoCompletedAction();
+              }}
+              className="px-2.5 py-1 rounded-md bg-[#C5A47E] hover:bg-[#b8946e] text-black text-xs font-bold transition-colors cursor-pointer"
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              onClick={() => dismissCompletedToast()}
+              className="p-1 text-gray-500 hover:text-gray-200 rounded transition-colors cursor-pointer"
+              aria-label="Dismiss notification"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

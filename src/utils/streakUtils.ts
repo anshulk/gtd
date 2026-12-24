@@ -63,21 +63,52 @@ export function getCurrentWeekDays(refDate: Date = new Date()): { dateStr: strin
   return days;
 }
 
+/**
+ * Count occurrences of each YYYY-MM-DD date string in a completion history array
+ */
+export function countDateOccurrences(history: string[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const dStr of history) {
+    counts[dStr] = (counts[dStr] || 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * Remove a single (latest) occurrence of a date string from a completion history array
+ */
+export function removeOneDateOccurrence(history: string[], dateStr: string): string[] {
+  const idx = history.lastIndexOf(dateStr);
+  if (idx === -1) return history;
+  return [...history.slice(0, idx), ...history.slice(idx + 1)];
+}
+
 export interface ActionStreakInfo {
   isRecurring: boolean;
   targetCount: number;
   period: RecurrencePeriod;
   requirementText: string;
   currentPeriodCompletions: number;
+  todayCompletions: number;
   isPeriodTargetMet: boolean;
+  isPartiallyCompleted: boolean;
   completedToday: boolean;
   currentStreak: number;
   bestStreak: number;
   progressPercent: number;
   periodLabel: string;
   streakBadgeText: string;
-  currentWeekDays: { dateStr: string; dayLabel: string; isCompleted: boolean; isToday: boolean }[];
+  currentWeekDays: {
+    dateStr: string;
+    dayLabel: string;
+    isCompleted: boolean;
+    isPartial: boolean;
+    count: number;
+    isToday: boolean;
+  }[];
   historyCount: number;
+  currentPeriodDates: string[];
+  nextDueDate?: string;
 }
 
 /**
@@ -91,7 +122,9 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
       period: 'day',
       requirementText: 'Single Action',
       currentPeriodCompletions: action.completed ? 1 : 0,
+      todayCompletions: action.completed ? 1 : 0,
       isPeriodTargetMet: action.completed,
+      isPartiallyCompleted: false,
       completedToday: action.completed,
       currentStreak: 0,
       bestStreak: 0,
@@ -100,20 +133,39 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
       streakBadgeText: '',
       currentWeekDays: [],
       historyCount: 0,
+      currentPeriodDates: [],
     };
   }
 
   const { targetCount = 1, period = 'week' } = action.recurrence;
-  const history = action.completionHistory || [];
+  const isMultiDaily = period === 'day' && targetCount > 1;
+  const rawHistory = [...(action.completionHistory || [])].sort((a, b) =>
+    b.localeCompare(a)
+  );
+  const uniqueHistory = Array.from(new Set(rawHistory));
+  const dateCounts = countDateOccurrences(rawHistory);
+  const history = isMultiDaily ? rawHistory : uniqueHistory;
+
   const todayStr = formatDateKey(refDate);
-  const completedToday = history.includes(todayStr);
+  const todayStart = new Date(refDate);
+  todayStart.setHours(0, 0, 0, 0);
+  const todayCompletions = dateCounts[todayStr] || 0;
+  const completedToday = period === 'day' ? todayCompletions >= targetCount : todayCompletions > 0;
 
   const weekDays = getCurrentWeekDays(refDate);
-  const currentWeekDays = weekDays.map((d) => ({
-    ...d,
-    isCompleted: history.includes(d.dateStr),
-  }));
+  const currentWeekDays = weekDays.map((d) => {
+    const count = dateCounts[d.dateStr] || 0;
+    const isDayCompleted = period === 'day' ? count >= targetCount : count > 0;
+    const isDayPartial = period === 'day' && count > 0 && count < targetCount;
+    return {
+      ...d,
+      count,
+      isCompleted: isDayCompleted,
+      isPartial: isDayPartial,
+    };
+  });
 
+  let currentPeriodDates: string[] = [];
   let currentPeriodCompletions = 0;
   let periodLabel = 'this week';
   let requirementText = '';
@@ -121,22 +173,50 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
   if (period === 'day') {
     periodLabel = 'today';
     requirementText = targetCount === 1 ? 'Daily' : `${targetCount}x / day`;
-    currentPeriodCompletions = completedToday ? 1 : 0;
+    currentPeriodDates = rawHistory.filter((d) => d === todayStr);
+    currentPeriodCompletions = todayCompletions;
   } else if (period === 'week') {
-    periodLabel = 'this week';
+    periodLabel = 'past 7 days';
     requirementText = targetCount === 1 ? '1x / week' : `${targetCount}x / week`;
-    const weekDateStrings = new Set(weekDays.map((w) => w.dateStr));
-    currentPeriodCompletions = history.filter((d) => weekDateStrings.has(d)).length;
+    const cutoff = new Date(todayStart);
+    cutoff.setDate(cutoff.getDate() - 7);
+    currentPeriodDates = uniqueHistory.filter((dStr) => {
+      const d = parseDateKey(dStr);
+      d.setHours(0, 0, 0, 0);
+      return d > cutoff && d <= todayStart;
+    });
+    currentPeriodCompletions = currentPeriodDates.length;
   } else {
-    // Month
-    periodLabel = 'this month';
-    requirementText = `${targetCount}x / month`;
-    const currentMonthPrefix = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
-    currentPeriodCompletions = history.filter((d) => d.startsWith(currentMonthPrefix)).length;
+    // Rolling 1 month window (e.g. completed Dec 23 -> stays completed until Jan 23)
+    periodLabel = 'past month';
+    requirementText = targetCount === 1 ? '1x / month' : `${targetCount}x / month`;
+    const cutoff = new Date(todayStart);
+    cutoff.setMonth(cutoff.getMonth() - 1);
+    currentPeriodDates = uniqueHistory.filter((dStr) => {
+      const d = parseDateKey(dStr);
+      d.setHours(0, 0, 0, 0);
+      return d > cutoff && d <= todayStart;
+    });
+    currentPeriodCompletions = currentPeriodDates.length;
   }
 
   const isPeriodTargetMet = currentPeriodCompletions >= targetCount;
+  const isPartiallyCompleted = currentPeriodCompletions > 0 && currentPeriodCompletions < targetCount;
   const progressPercent = Math.min(100, Math.round((currentPeriodCompletions / targetCount) * 100));
+
+  let nextDueDate: string | undefined;
+  if (isPeriodTargetMet && period !== 'day') {
+    const anchorStr = currentPeriodDates[targetCount - 1];
+    if (anchorStr) {
+      const anchor = parseDateKey(anchorStr);
+      if (period === 'week') {
+        anchor.setDate(anchor.getDate() + 7);
+      } else {
+        anchor.setMonth(anchor.getMonth() + 1);
+      }
+      nextDueDate = formatDateKey(anchor);
+    }
+  }
 
   // Compute Streak Count
   let calculatedStreak = 0;
@@ -145,7 +225,7 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
   if (period === 'week') {
     // Group history by ISO week
     const weekCounts: Record<string, number> = {};
-    history.forEach((dStr) => {
+    uniqueHistory.forEach((dStr) => {
       const d = parseDateKey(dStr);
       const wKey = getISOWeekKey(d);
       weekCounts[wKey] = (weekCounts[wKey] || 0) + 1;
@@ -156,7 +236,6 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
     const thisWeekMet = (weekCounts[currentWeekKey] || 0) >= targetCount;
     
     // If this week is already met, start streak at 1 and check previous weeks
-    let checkDate = new Date(refDate);
     if (thisWeekMet) {
       calculatedStreak = 1;
     }
@@ -175,33 +254,30 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
       }
     }
   } else if (period === 'day') {
-    // Daily streak
-    const historySet = new Set(history);
+    // Daily streak (requires targetCount completions per day for multi-daily actions)
     let checkDate = new Date(refDate);
     
     if (completedToday) {
       calculatedStreak = 1;
       checkDate.setDate(checkDate.getDate() - 1);
+    } else {
+      // If today's target is not met yet, start checking from yesterday to preserve ongoing streak
+      checkDate.setDate(checkDate.getDate() - 1);
     }
 
     for (let i = 0; i < 365; i++) {
       const dStr = formatDateKey(checkDate);
-      if (historySet.has(dStr)) {
+      if ((dateCounts[dStr] || 0) >= targetCount) {
         calculatedStreak++;
         checkDate.setDate(checkDate.getDate() - 1);
       } else {
-        // If today not completed yet, yesterday might still maintain previous streak
-        if (!completedToday && i === 0) {
-          checkDate.setDate(checkDate.getDate() - 1);
-          continue;
-        }
         break;
       }
     }
   } else {
     // Monthly streak
     const monthCounts: Record<string, number> = {};
-    history.forEach((dStr) => {
+    uniqueHistory.forEach((dStr) => {
       const mKey = dStr.substring(0, 7);
       monthCounts[mKey] = (monthCounts[mKey] || 0) + 1;
     });
@@ -240,7 +316,9 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
     period,
     requirementText,
     currentPeriodCompletions,
+    todayCompletions,
     isPeriodTargetMet,
+    isPartiallyCompleted,
     completedToday,
     currentStreak: calculatedStreak,
     bestStreak,
@@ -249,6 +327,8 @@ export function getActionStreakInfo(action: GTDAction, refDate: Date = new Date(
     streakBadgeText,
     currentWeekDays,
     historyCount: history.length,
+    currentPeriodDates,
+    nextDueDate,
   };
 }
 

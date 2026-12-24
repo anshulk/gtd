@@ -28,6 +28,7 @@ import {
   Tag,
   Search,
   Flame,
+  Minus,
   X
 } from 'lucide-react';
 import { useGTD } from '../context/GTDContext';
@@ -87,14 +88,34 @@ export const DashboardView: React.FC = () => {
     };
   }, []);
 
+  // Completion filter: hide actions already completed for today (and their empty projects/horizons)
+  const [hideCompleted, setHideCompleted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gtd_cockpit_hide_completed_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('gtd_cockpit_hide_completed_v1', String(hideCompleted));
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [hideCompleted]);
+
   // Filtered Next Actions for the "What to do right now" engine (including recurring actions)
   const actionableItems = useMemo(() => {
     return actions.filter((act) => {
       const isAction = act.type === 'action' || Boolean(act.isRecurring);
       if (!isAction) return false;
 
-      // Regular actions hide when completed; recurring routines remain visible in cockpit
+      // Regular actions hide when completed; recurring routines hide when completed for the active period if hideCompleted is enabled
       if (act.completed && !act.isRecurring) return false;
+      if (hideCompleted && act.isRecurring && getActionStreakInfo(act).isPeriodTargetMet) {
+        return false;
+      }
 
       if (selectedTag !== 'all') {
         if (selectedTag === 'untagged') {
@@ -107,7 +128,7 @@ export const DashboardView: React.FC = () => {
       }
       return true;
     });
-  }, [actions, selectedTag]);
+  }, [actions, selectedTag, hideCompleted]);
 
   // Autocomplete Suggestions for the Single Tag Search Box
   interface TagSuggestion {
@@ -119,8 +140,13 @@ export const DashboardView: React.FC = () => {
 
   const tagSuggestions = useMemo<TagSuggestion[]>(() => {
     const q = tagSearchQuery.trim().toLowerCase();
-    const isActActive = (a: GTDAction) =>
-      (a.type === 'action' || Boolean(a.isRecurring)) && (!a.completed || Boolean(a.isRecurring));
+    const isActActive = (a: GTDAction) => {
+      const isAction = a.type === 'action' || Boolean(a.isRecurring);
+      if (!isAction) return false;
+      if (a.completed && !a.isRecurring) return false;
+      if (hideCompleted && a.isRecurring && getActionStreakInfo(a).isPeriodTargetMet) return false;
+      return true;
+    };
 
     const totalActive = actions.filter(isActActive).length;
     const untaggedCount = actions.filter(
@@ -194,7 +220,7 @@ export const DashboardView: React.FC = () => {
     });
 
     return suggestions;
-  }, [tagSearchQuery, actions, allTags]);
+  }, [tagSearchQuery, actions, allTags, hideCompleted]);
 
   const handleSelectTagSuggestion = (sug: TagSuggestion) => {
     trackButtonClick('select_tag_filter', 'cockpit_tag_filter', { tag: sug.name, type: sug.type });
@@ -247,27 +273,27 @@ export const DashboardView: React.FC = () => {
     }
   };
 
-  // Grouping mode for the Cockpit ('h5' top-down default, persisted in localStorage)
-  type CockpitGroupBy = 'h5' | 'h4' | 'h3' | 'h2' | 'h1';
-  const [groupBy, setGroupBy] = useState<CockpitGroupBy>(() => {
+  // Cockpit view mode: show All Horizons tree (H5 -> H4 -> H2 -> H3 -> H1 -> H0) or H1 Projects only
+  type CockpitHorizonView = 'all' | 'h1';
+  const [horizonView, setHorizonView] = useState<CockpitHorizonView>(() => {
     try {
-      const saved = localStorage.getItem('gtd_cockpit_group_by_v2');
-      if (saved === 'h5' || saved === 'h4' || saved === 'h3' || saved === 'h2' || saved === 'h1') {
-        return saved;
-      }
+      const saved = localStorage.getItem('gtd_cockpit_horizon_view_v1');
+      if (saved === 'all' || saved === 'h1') return saved;
+      const legacy = localStorage.getItem('gtd_cockpit_group_by_v2');
+      if (legacy === 'h1') return 'h1';
     } catch {
       // Ignore storage access errors
     }
-    return 'h5';
+    return 'all';
   });
 
   useEffect(() => {
     try {
-      localStorage.setItem('gtd_cockpit_group_by_v2', groupBy);
+      localStorage.setItem('gtd_cockpit_horizon_view_v1', horizonView);
     } catch {
       // Ignore storage access errors
     }
-  }, [groupBy]);
+  }, [horizonView]);
 
   // Collapsed project & horizon IDs state for the Cockpit
   const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(new Set());
@@ -301,8 +327,8 @@ export const DashboardView: React.FC = () => {
   const cockpitProjectGroups = useMemo<CockpitProjectGroup[]>(() => {
     const groupsMap = new Map<string, CockpitProjectGroup>();
 
-    // When showing all actions, ensure all active projects appear in the Cockpit so actions can be added to them
-    if (selectedTag === 'all') {
+    // When showing everything and not filtering by tag, include all active projects so actions can be added to them
+    if (selectedTag === 'all' && !hideCompleted) {
       projects
         .filter((p) => p.status === 'active')
         .forEach((project) => {
@@ -352,7 +378,7 @@ export const DashboardView: React.FC = () => {
     });
 
     const list = Array.from(groupsMap.values());
-    const filteredList = selectedTag === 'all'
+    const filteredList = selectedTag === 'all' && !hideCompleted
       ? list.filter((g) => !g.isStandalone || g.actions.length > 0)
       : list.filter((g) => g.actions.length > 0);
 
@@ -364,21 +390,14 @@ export const DashboardView: React.FC = () => {
       if (b.actions.length === 0 && a.actions.length > 0) return 1;
       return a.title.localeCompare(b.title);
     });
-  }, [actionableItems, projects, horizonItems, selectedTag]);
+  }, [actionableItems, projects, horizonItems, selectedTag, hideCompleted]);
 
   // Build recursive top-down Horizon tree starting at selected altitude
   // Hierarchy order follows the app's parent->child chain: H5 -> H4 -> H2 -> H3 -> H1 -> H0
   const cockpitHorizonGroups = useMemo<CockpitHorizonGroup[]>(() => {
-    if (groupBy === 'h1') return [];
+    if (horizonView === 'h1') return [];
 
-    const levelSequence: HorizonLevel[] =
-      groupBy === 'h5'
-        ? [5, 4, 2, 3]
-        : groupBy === 'h4'
-        ? [4, 2, 3]
-        : groupBy === 'h2'
-        ? [2, 3]
-        : [3];
+    const levelSequence: HorizonLevel[] = [5, 4, 2, 3];
 
     const resolveChain = (proj: GTDProject): Partial<Record<HorizonLevel, HorizonItem>> => {
       const h3 = proj.goalId
@@ -424,10 +443,6 @@ export const DashboardView: React.FC = () => {
       if (item.level === 5 || item.level === 4) return item.lifeDomain;
       if (item.level === 2) return getHorizonItemDomain(item, horizonItems);
       if (item.level === 3) {
-        if (groupBy === 'h3' && item.parentId) {
-          const parentArea = horizonItems.find((h) => h.level === 2 && h.id === item.parentId);
-          if (parentArea) return parentArea.title;
-        }
         return getHorizonItemDomain(item, horizonItems);
       }
       return undefined;
@@ -443,7 +458,7 @@ export const DashboardView: React.FC = () => {
         roots.set(unalignedId, {
           id: unalignedId,
           level: 'unaligned',
-          title: groupBy === 'h3' ? 'Direct & Unaligned (No H3 Goal)' : 'Unaligned / Operational',
+          title: 'Unaligned / Operational',
           subtitle: 'Standalone actions & unlinked projects',
           isUnaligned: true,
           children: [],
@@ -562,7 +577,7 @@ export const DashboardView: React.FC = () => {
         if (rankDiff !== 0) return rankDiff;
         return a.title.localeCompare(b.title);
       });
-  }, [cockpitProjectGroups, horizonItems, groupBy]);
+  }, [cockpitProjectGroups, horizonItems, horizonView]);
 
   const toggleProjectCollapse = (projectId: string) => {
     trackButtonClick('toggle_project_collapse', 'cockpit_project_group', { project_id: projectId });
@@ -598,7 +613,7 @@ export const DashboardView: React.FC = () => {
 
   const collapseAllProjects = () => {
     trackButtonClick('cockpit_collapse_all_projects', 'cockpit_controls');
-    if (groupBy !== 'h1') {
+    if (horizonView !== 'h1') {
       const allHorizonIds = new Set<string>();
       const collectIds = (nodes: CockpitHorizonGroup[]) => {
         nodes.forEach((n) => {
@@ -995,54 +1010,98 @@ export const DashboardView: React.FC = () => {
               {/* Action Count indicator */}
               <span className="text-xs text-gray-400 hidden sm:inline">
                 <strong className="text-gray-200">{actionableItems.length}</strong> {actionableItems.length === 1 ? 'action' : 'actions'}
-                {groupBy !== 'h1' && cockpitHorizonGroups.length > 0 ? (
-                  <> across <strong className="text-gray-200">{cockpitHorizonGroups.length}</strong> {groupBy.toUpperCase()} {cockpitHorizonGroups.length === 1 ? 'group' : 'groups'}</>
+                {horizonView !== 'h1' && cockpitHorizonGroups.length > 0 ? (
+                  <> across <strong className="text-gray-200">{cockpitHorizonGroups.length}</strong> {cockpitHorizonGroups.length === 1 ? 'horizon' : 'horizons'}</>
                 ) : cockpitProjectGroups.length > 0 ? (
                   <> across <strong className="text-gray-200">{cockpitProjectGroups.length}</strong> {cockpitProjectGroups.length === 1 ? 'project' : 'projects'}</>
                 ) : null}
               </span>
             </div>
 
-            {/* Right Controls: Group by Horizon Toggle + Expand/Collapse All Icons + New Action (+) Icon */}
+            {/* Right Controls: Completion Filter + All Horizons / H1 Toggle + Expand/Collapse + Quick Add */}
             <div className="flex items-center gap-1.5 flex-wrap">
-              {/* Group By Horizon Segmented Toggle */}
+              {/* Completion Filter Toggle: Pending Today vs Everything */}
               <div
-                className="flex items-center bg-[#161616] border border-[#2A2A2A] rounded-lg p-0.5 text-[11px] font-mono"
+                className="flex items-center bg-[#161616] border border-[#2A2A2A] rounded-lg p-0.5 text-[11px]"
                 role="group"
-                aria-label="Group cockpit by horizon"
+                aria-label="Filter completed actions"
               >
-                <span className="text-[10px] text-gray-500 font-sans font-medium px-1.5 hidden md:inline">
-                  Group:
-                </span>
-                {([
-                  { id: 'h5', label: 'H5', title: 'Top-down from H5 Purpose (H5 → H4 → H2 → H3 → H1)' },
-                  { id: 'h4', label: 'H4', title: 'Top-down from H4 Vision (H4 → H2 → H3 → H1)' },
-                  { id: 'h3', label: 'H3', title: 'Group by H3 Goals (H3 → H1)' },
-                  { id: 'h2', label: 'H2', title: 'Top-down from H2 Areas (H2 → H3 → H1)' },
-                  { id: 'h1', label: 'H1', title: 'Group by H1 Projects (10,000 ft)' },
-                ] as const).map((opt) => {
-                  const isActive = groupBy === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        trackButtonClick(`cockpit_group_by_${opt.id}`, 'cockpit_controls');
-                        trackFilterChange('cockpit_group_by', opt.id, 'cockpit');
-                        setGroupBy(opt.id);
-                      }}
-                      className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-[#C5A47E] text-black shadow-xs'
-                          : 'text-gray-400 hover:text-gray-200 hover:bg-[#222222]'
-                      }`}
-                      title={opt.title}
-                      aria-pressed={isActive}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('cockpit_filter_everything', 'cockpit_controls');
+                    trackFilterChange('cockpit_completion_filter', 'everything', 'cockpit');
+                    setHideCompleted(false);
+                  }}
+                  className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                    !hideCompleted
+                      ? 'bg-[#C5A47E] text-black shadow-xs'
+                      : 'text-gray-400 hover:text-gray-200 hover:bg-[#222222]'
+                  }`}
+                  title="Show all actions and horizons including completed recurring tasks"
+                  aria-pressed={!hideCompleted}
+                >
+                  Everything
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('cockpit_filter_pending_today', 'cockpit_controls');
+                    trackFilterChange('cockpit_completion_filter', 'pending', 'cockpit');
+                    setHideCompleted(true);
+                  }}
+                  className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                    hideCompleted
+                      ? 'bg-[#C5A47E] text-black shadow-xs'
+                      : 'text-gray-400 hover:text-gray-200 hover:bg-[#222222]'
+                  }`}
+                  title="Show only actions not yet completed for today and their horizons"
+                  aria-pressed={hideCompleted}
+                >
+                  Pending
+                </button>
+              </div>
+
+              {/* Horizon View Toggle: All Horizons vs H1 Only */}
+              <div
+                className="flex items-center bg-[#161616] border border-[#2A2A2A] rounded-lg p-0.5 text-[11px]"
+                role="group"
+                aria-label="Cockpit horizon view"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('cockpit_view_all_horizons', 'cockpit_controls');
+                    trackFilterChange('cockpit_horizon_view', 'all', 'cockpit');
+                    setHorizonView('all');
+                  }}
+                  className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                    horizonView === 'all'
+                      ? 'bg-[#C5A47E] text-black shadow-xs'
+                      : 'text-gray-400 hover:text-gray-200 hover:bg-[#222222]'
+                  }`}
+                  title="Show all horizons (H5 → H4 → H2 → H3 → H1 → Actions)"
+                  aria-pressed={horizonView === 'all'}
+                >
+                  All Horizons
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    trackButtonClick('cockpit_view_h1_only', 'cockpit_controls');
+                    trackFilterChange('cockpit_horizon_view', 'h1', 'cockpit');
+                    setHorizonView('h1');
+                  }}
+                  className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
+                    horizonView === 'h1'
+                      ? 'bg-[#C5A47E] text-black shadow-xs'
+                      : 'text-gray-400 hover:text-gray-200 hover:bg-[#222222]'
+                  }`}
+                  title="Show H1 projects and actions only"
+                  aria-pressed={horizonView === 'h1'}
+                >
+                  H1 Only
+                </button>
               </div>
 
               {(cockpitProjectGroups.length > 1 || cockpitHorizonGroups.length > 1) && (
@@ -1089,20 +1148,35 @@ export const DashboardView: React.FC = () => {
               <div className="bg-[#121212] rounded-xl border border-dashed border-[#242424] p-8 text-center">
                 <CheckCircle2 className="w-8 h-8 text-emerald-500/80 mx-auto mb-2" />
                 <h4 className="text-sm font-bold text-gray-200 font-serif">
-                  No Actions Matching Current Filter
+                  {hideCompleted
+                    ? 'All Caught Up for Today!'
+                    : 'No Actions Matching Current Filter'}
                 </h4>
                 <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                  Adjust your tag filter or capture a new next action for your active projects.
+                  {hideCompleted
+                    ? 'Every action in this view is already completed for its current period.'
+                    : 'Adjust your tag filter or capture a new next action for your active projects.'}
                 </p>
-                {selectedTag !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={handleClearTagFilter}
-                    className="mt-3 px-3 py-1.5 text-xs font-bold bg-[#1C1C1C] border border-[#2E2E2E] hover:border-[#444] text-[#C5A47E] rounded-lg transition-colors cursor-pointer"
-                  >
-                    Reset Filter to All
-                  </button>
-                )}
+                <div className="flex items-center justify-center gap-2 mt-3">
+                  {hideCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => setHideCompleted(false)}
+                      className="px-3 py-1.5 text-xs font-bold bg-[#1C1C1C] border border-[#2E2E2E] hover:border-[#444] text-[#C5A47E] rounded-lg transition-colors cursor-pointer"
+                    >
+                      Show Everything
+                    </button>
+                  )}
+                  {selectedTag !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={handleClearTagFilter}
+                      className="px-3 py-1.5 text-xs font-bold bg-[#1C1C1C] border border-[#2E2E2E] hover:border-[#444] text-[#C5A47E] rounded-lg transition-colors cursor-pointer"
+                    >
+                      Reset Filter to All
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (() => {
               const renderProjectCard = (
@@ -1251,7 +1325,14 @@ export const DashboardView: React.FC = () => {
                         {group.actions.map((action) => {
                           const streak = action.isRecurring ? getActionStreakInfo(action) : null;
                           const isCompletedToday = Boolean(streak?.completedToday);
-                          const isDone = action.isRecurring ? isCompletedToday : Boolean(action.completed);
+                          const isTargetMet = Boolean(streak?.isPeriodTargetMet);
+                          const isPartial = Boolean(streak?.isPartiallyCompleted);
+                          const isDone = action.isRecurring ? isTargetMet : Boolean(action.completed);
+                          const isMultiDaily = Boolean(
+                            streak && streak.period === 'day' && streak.targetCount > 1
+                          );
+                          const periodUnit =
+                            streak?.period === 'week' ? 'wk' : streak?.period === 'month' ? 'mo' : 'd';
 
                           return (
                             <div
@@ -1260,6 +1341,8 @@ export const DashboardView: React.FC = () => {
                                 action.isRecurring
                                   ? isDone
                                     ? 'bg-[#151515] border-[#222222] opacity-80'
+                                    : isPartial
+                                    ? 'bg-[#191612] border-amber-600/50 hover:border-amber-500/70'
                                     : 'bg-[#161616] border-amber-900/30 hover:border-amber-700/50'
                                   : 'bg-[#151515] hover:bg-[#181818] border-[#222222] hover:border-[#333333]'
                               }`}
@@ -1275,20 +1358,53 @@ export const DashboardView: React.FC = () => {
                                     });
                                     toggleActionComplete(action.id);
                                   }}
-                                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                                    isDone
-                                      ? 'bg-[#C5A47E] border-[#C5A47E] text-black'
-                                      : 'border-neutral-600 hover:border-[#C5A47E] text-transparent hover:text-[#C5A47E]'
-                                  }`}
+                                  className="p-1.5 -m-1.5 sm:p-1 sm:-m-1 flex items-center justify-center shrink-0 cursor-pointer group/check"
+                                  aria-label={
+                                    action.isRecurring && streak
+                                      ? isTargetMet
+                                        ? isMultiDaily
+                                          ? `Completed ${streak.currentPeriodCompletions}/${streak.targetCount} today (click to undo one)`
+                                          : isCompletedToday
+                                          ? 'Completed today (click to undo)'
+                                          : 'Target met (click to undo last completion)'
+                                        : isPartial
+                                        ? `Partially completed ${streak.currentPeriodCompletions}/${streak.targetCount} ${streak.periodLabel} (click to log another)`
+                                        : isMultiDaily
+                                        ? `Log completion 1/${streak.targetCount} today`
+                                        : 'Log completion for today'
+                                      : 'Mark complete'
+                                  }
                                   title={
-                                    action.isRecurring
-                                      ? isCompletedToday
-                                        ? 'Completed today (click to undo)'
+                                    action.isRecurring && streak
+                                      ? isTargetMet
+                                        ? isMultiDaily
+                                          ? `Completed (${streak.currentPeriodCompletions}/${streak.targetCount} today) · click to undo one`
+                                          : isCompletedToday
+                                          ? 'Completed today (click to undo)'
+                                          : `Target met${streak.nextDueDate ? ` · due again ${streak.nextDueDate}` : ''} (click to undo)`
+                                        : isPartial
+                                        ? `Partially completed (${streak.currentPeriodCompletions}/${streak.targetCount} ${streak.periodLabel}) · click to log another`
+                                        : isMultiDaily
+                                        ? `Log completion (1/${streak.targetCount} today)`
                                         : 'Log completion for today'
                                       : 'Mark complete'
                                   }
                                 >
-                                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                  <span
+                                    className={`w-5 h-5 sm:w-4 sm:h-4 rounded border flex items-center justify-center transition-colors ${
+                                      isDone
+                                        ? 'bg-[#C5A47E] border-[#C5A47E] text-black'
+                                        : isPartial
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                        : 'border-neutral-600 group-hover/check:border-[#C5A47E] text-transparent group-hover/check:text-[#C5A47E]'
+                                    }`}
+                                  >
+                                    {isPartial ? (
+                                      <Minus className="w-3 h-3 sm:w-2.5 sm:h-2.5 stroke-[3]" />
+                                    ) : (
+                                      <Check className="w-3 h-3 sm:w-2.5 sm:h-2.5 stroke-[3]" />
+                                    )}
+                                  </span>
                                 </button>
 
                                 <span
@@ -1308,19 +1424,33 @@ export const DashboardView: React.FC = () => {
                                 {action.isRecurring && streak && (
                                   <span
                                     className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${
-                                      isCompletedToday
+                                      isTargetMet
                                         ? 'bg-emerald-950/40 border-emerald-800/30 text-emerald-400'
+                                        : isPartial
+                                        ? 'bg-amber-950/70 border-amber-500/50 text-amber-200'
                                         : 'bg-amber-500/10 border-amber-500/20 text-amber-300'
                                     }`}
-                                    title={`Target: ${action.recurrence?.label || 'Recurring routine'}`}
+                                    title={
+                                      isTargetMet
+                                        ? `Completed (${streak.currentPeriodCompletions}/${streak.targetCount} ${streak.periodLabel})${streak.nextDueDate ? ` · Due again ${streak.nextDueDate}` : ''}`
+                                        : isPartial
+                                        ? `Partially completed (${streak.currentPeriodCompletions}/${streak.targetCount} ${streak.periodLabel})`
+                                        : `Target: ${action.recurrence?.label || 'Recurring routine'} (${streak.currentPeriodCompletions}/${streak.targetCount})`
+                                    }
                                   >
-                                    <Flame className="w-2.5 h-2.5 text-orange-400 fill-orange-400/20" />
+                                    {streak.currentStreak > 0 && (
+                                      <Flame className="w-2.5 h-2.5 text-orange-400 fill-orange-400/20" />
+                                    )}
                                     <span>
-                                      {streak.currentStreak > 0
-                                        ? `${streak.currentStreak}d`
+                                      {isPartial
+                                        ? `${streak.currentPeriodCompletions}/${streak.targetCount} · Partial`
+                                        : isTargetMet && isMultiDaily
+                                        ? `${streak.currentPeriodCompletions}/${streak.targetCount}`
+                                        : streak.currentStreak > 0
+                                        ? `${streak.currentStreak}${periodUnit}`
                                         : action.recurrence?.label || 'Recurring'}
                                     </span>
-                                    {isCompletedToday && <span className="text-[9px] font-bold">✓</span>}
+                                    {isTargetMet && <span className="text-[9px] font-bold">✓</span>}
                                   </span>
                                 )}
 
@@ -1370,7 +1500,7 @@ export const DashboardView: React.FC = () => {
                 );
               };
 
-              if (groupBy === 'h1') {
+              if (horizonView === 'h1') {
                 return (
                   <div className="space-y-3">
                     {cockpitProjectGroups.map((g) => renderProjectCard(g))}

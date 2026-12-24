@@ -158,6 +158,6 @@ export interface MindSweepCategory {
   triggers: string[];
 }
 
-export type ActiveTab = 'dashboard' | 'horizons' | 'projects' | 'actions' | 'inbox' | 'waiting' | 'someday' | 'reviews' | 'privacy' | 'terms';
+export type ActiveTab = 'dashboard' | 'horizons' | 'projects' | 'actions' | 'inbox' | 'waiting' | 'someday' | 'done' | 'reviews' | 'privacy' | 'terms';
 
 export type SyncMode = 'cloud' | 'offline';

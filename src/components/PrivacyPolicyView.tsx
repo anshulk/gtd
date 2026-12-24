@@ -637,7 +637,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
                   <span>Right to Erasure</span>
                 </div>
                 <p className="text-xs text-gray-300">
-                  Click &quot;Reset to Sample Template&quot; or clear your browser data to instantly purge local storage records from your device.
+                  Click &quot;Clear all data &amp; start fresh&quot; in Settings to wipe your workspace to an empty state, use &quot;Reset to Sample Template&quot; to restore the demo template, or clear your browser site data to remove all local storage records from your device.
                 </p>
               </div>
             </div>

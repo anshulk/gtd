@@ -17,7 +17,9 @@ import {
   Sparkles,
   Inbox,
   Hourglass,
-  Layers
+  Layers,
+  Minus,
+  Plus
 } from 'lucide-react';
 import {
   GTDAction,
@@ -25,7 +27,13 @@ import {
   RecurrencePeriod,
 } from '../types/gtd';
 import { useGTD } from '../context/GTDContext';
-import { formatRecurrenceLabel, getActionStreakInfo } from '../utils/streakUtils';
+import {
+  countDateOccurrences,
+  formatDateKey,
+  formatRecurrenceLabel,
+  getActionStreakInfo,
+  parseDateKey,
+} from '../utils/streakUtils';
 import { TagInput } from './TagInput';
 import { trackButtonClick, trackActionEvent } from '../services/analytics';
 
@@ -40,7 +48,14 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { projects = [], allTags = [], updateAction, deleteAction } = useGTD();
+  const {
+    actions = [],
+    projects = [],
+    allTags = [],
+    updateAction,
+    deleteAction,
+    logRecurringCompletion,
+  } = useGTD();
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState<ActionType>('action');
@@ -58,6 +73,7 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrenceCount, setRecurrenceCount] = useState(3);
   const [recurrencePeriod, setRecurrencePeriod] = useState<RecurrencePeriod>('week');
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
@@ -92,13 +108,138 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
         setRecurrenceCount(3);
         setRecurrencePeriod('week');
       }
+      setShowAllHistory(false);
       setShowDeleteConfirm(false);
     }
   }, [action, isOpen]);
 
   if (!isOpen || !action) return null;
 
-  const streakInfo = getActionStreakInfo(action);
+  const liveAction = actions.find((a) => a.id === action.id) || action;
+  const streakInfo = getActionStreakInfo(liveAction);
+  const isLiveMultiDaily = Boolean(
+    liveAction.isRecurring &&
+      liveAction.recurrence?.period === 'day' &&
+      (liveAction.recurrence?.targetCount || 1) > 1
+  );
+  const rawHistory: string[] = [...(liveAction.completionHistory || [])].sort((a, b) =>
+    b.localeCompare(a)
+  );
+  const historyDateCounts = countDateOccurrences(rawHistory);
+  const sortedHistory: string[] = Array.from(new Set<string>(rawHistory));
+  const totalHistoryCount = isLiveMultiDaily ? rawHistory.length : sortedHistory.length;
+  const todayKey = formatDateKey(new Date());
+  const currentYear = new Date().getFullYear();
+
+  const getDaysAgo = (dateStr: string): number => {
+    const target = parseDateKey(dateStr);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    target.setHours(0, 0, 0, 0);
+    return Math.round((today.getTime() - target.getTime()) / 86400000);
+  };
+
+  const formatHistoryChipDate = (dateStr: string): string => {
+    const d = parseDateKey(dateStr);
+    return d.toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      ...(d.getFullYear() !== currentYear ? { year: 'numeric' } : {}),
+    });
+  };
+
+  const formatLastCompleted = (): { label: string; detail?: string } => {
+    const latestHistoryKey = sortedHistory[0];
+    let isoDateKey: string | undefined;
+    let isoTimeText: string | undefined;
+
+    if (liveAction.completedAt) {
+      const parsedIso = new Date(liveAction.completedAt);
+      if (!Number.isNaN(parsedIso.getTime())) {
+        isoDateKey = formatDateKey(parsedIso);
+        isoTimeText = parsedIso.toLocaleTimeString(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+      }
+    }
+
+    const effectiveKey =
+      latestHistoryKey && isoDateKey
+        ? latestHistoryKey >= isoDateKey
+          ? latestHistoryKey
+          : isoDateKey
+        : latestHistoryKey || isoDateKey;
+
+    if (!effectiveKey) {
+      return { label: 'Never' };
+    }
+
+    const daysAgo = getDaysAgo(effectiveKey);
+    const parsed = parseDateKey(effectiveKey);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const dateFormatted = parsed.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+    let relLabel: string;
+    if (isRecurring && recurrencePeriod === 'month') {
+      const monthsAgo =
+        (today.getFullYear() - parsed.getFullYear()) * 12 +
+        (today.getMonth() - parsed.getMonth());
+      relLabel =
+        monthsAgo <= 0
+          ? 'This month'
+          : monthsAgo === 1
+          ? 'Last month'
+          : `${monthsAgo} months ago`;
+    } else if (isRecurring && recurrencePeriod === 'week') {
+      const startOfWeek = (d: Date) => {
+        const copy = new Date(d);
+        copy.setHours(0, 0, 0, 0);
+        const distanceToMonday = (copy.getDay() + 6) % 7;
+        copy.setDate(copy.getDate() - distanceToMonday);
+        return copy;
+      };
+      const weeksAgo = Math.round(
+        (startOfWeek(today).getTime() - startOfWeek(parsed).getTime()) / (7 * 86400000)
+      );
+      relLabel =
+        weeksAgo <= 0
+          ? 'This week'
+          : weeksAgo === 1
+          ? 'Last week'
+          : `${weeksAgo} weeks ago`;
+    } else {
+      relLabel =
+        daysAgo === 0
+          ? 'Today'
+          : daysAgo === 1
+          ? 'Yesterday'
+          : daysAgo > 1 && daysAgo < 30
+          ? `${daysAgo} days ago`
+          : dateFormatted;
+    }
+
+    const showTime = Boolean(isoTimeText && isoDateKey === effectiveKey);
+    const detail =
+      relLabel === dateFormatted
+        ? showTime
+          ? isoTimeText
+          : undefined
+        : showTime
+        ? `${dateFormatted} at ${isoTimeText}`
+        : dateFormatted;
+
+    return { label: relLabel, detail };
+  };
+
+  const lastCompletedInfo = formatLastCompleted();
+  const visibleHistory = showAllHistory ? sortedHistory : sortedHistory.slice(0, 14);
 
   const handleSubmit = (e?: React.FormEvent | React.MouseEvent) => {
     if (e) e.preventDefault();
@@ -127,7 +268,7 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
       delegatedTo: type === 'waiting-for' ? (delegatedTo.trim() || undefined) : undefined,
       followUpDate: type === 'waiting-for' ? (followUpDate || undefined) : undefined,
       notes: notes.trim() || undefined,
-      completed,
+      completed: isRecurring && liveAction.isRecurring ? liveAction.completed : completed,
       isRecurring,
       recurrence: isRecurring
         ? {
@@ -368,10 +509,10 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
                 </div>
               </label>
 
-              {isRecurring && action.streakCount !== undefined && action.streakCount > 0 && (
+              {isRecurring && streakInfo.currentStreak > 0 && (
                 <div className="flex items-center gap-1 text-xs font-bold text-orange-400 bg-orange-950/40 px-2 py-0.5 rounded-md border border-orange-800/40">
                   <Flame className="w-3.5 h-3.5 fill-orange-400" />
-                  <span>Current Streak: {action.streakCount}</span>
+                  <span>Current Streak: {streakInfo.currentStreak}</span>
                 </div>
               )}
             </div>
@@ -435,6 +576,237 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
                     <option value="month">Month</option>
                   </select>
                 </div>
+
+                {/* Last Marked Completed & Past Completions History */}
+                <div className="pt-3 mt-1 border-t border-[#262626] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] text-gray-300">
+                      <Clock className="w-3.5 h-3.5 text-[#C5A47E] shrink-0" />
+                      <span>
+                        Last completed:{' '}
+                        <strong className={lastCompletedInfo.label === 'Never' ? 'text-gray-500 font-medium' : 'text-white font-semibold'}>
+                          {lastCompletedInfo.label}
+                        </strong>
+                        {lastCompletedInfo.detail && (
+                          <span className="text-gray-500 ml-1">({lastCompletedInfo.detail})</span>
+                        )}
+                      </span>
+                    </div>
+
+                    {liveAction.isRecurring && (
+                      isLiveMultiDaily ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={streakInfo.todayCompletions <= 0}
+                            onClick={() => {
+                              trackButtonClick('action_modal_decrement_today', 'action_edit_modal', {
+                                action_id: liveAction.id,
+                              });
+                              logRecurringCompletion(liveAction.id, todayKey, 'remove');
+                            }}
+                            className="p-1 rounded-md border border-[#2E2E2E] bg-[#141414] text-gray-300 hover:border-amber-500/60 hover:text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                            title="Remove one completion today"
+                            aria-label="Remove one completion today"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border min-w-[54px] text-center ${
+                              streakInfo.isPeriodTargetMet
+                                ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
+                                : streakInfo.isPartiallyCompleted
+                                ? 'bg-amber-950/70 border-amber-500/60 text-amber-200'
+                                : 'bg-[#141414] border-[#2E2E2E] text-gray-300'
+                            }`}
+                          >
+                            {streakInfo.todayCompletions}/{streakInfo.targetCount}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              trackButtonClick('action_modal_increment_today', 'action_edit_modal', {
+                                action_id: liveAction.id,
+                              });
+                              logRecurringCompletion(liveAction.id, todayKey, 'add');
+                            }}
+                            className="p-1 rounded-md border border-[#C5A47E]/40 bg-[#C5A47E]/15 text-[#E5C9A3] hover:bg-[#C5A47E]/25 cursor-pointer transition-colors"
+                            title="Log one completion today"
+                            aria-label="Log one completion today"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            trackButtonClick('action_modal_toggle_today', 'action_edit_modal', {
+                              action_id: liveAction.id,
+                              was_done: streakInfo.completedToday,
+                            });
+                            logRecurringCompletion(liveAction.id, todayKey);
+                          }}
+                          className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                            streakInfo.completedToday
+                              ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300 hover:bg-emerald-950/80'
+                              : 'bg-[#C5A47E]/15 border-[#C5A47E]/40 text-[#E5C9A3] hover:bg-[#C5A47E]/25'
+                          }`}
+                        >
+                          {streakInfo.completedToday ? 'Done Today ✓' : 'Log Today'}
+                        </button>
+                      )
+                    )}
+                  </div>
+
+                  {/* Quick Stats Row */}
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-gray-400">
+                    <span>
+                      Total: <strong className="text-gray-200">{totalHistoryCount}</strong>
+                    </span>
+                    <span>
+                      Best streak: <strong className="text-amber-300">{streakInfo.bestStreak}</strong>
+                    </span>
+                    <span>
+                      {streakInfo.periodLabel === 'today' ? 'Today' : `Last ${streakInfo.period === 'week' ? '7 days' : 'month'}`}:{' '}
+                      <strong
+                        className={
+                          streakInfo.isPeriodTargetMet
+                            ? 'text-emerald-400'
+                            : streakInfo.isPartiallyCompleted
+                            ? 'text-amber-300'
+                            : 'text-gray-200'
+                        }
+                      >
+                        {streakInfo.currentPeriodCompletions}/{streakInfo.targetCount}
+                      </strong>
+                    </span>
+                    {streakInfo.isPeriodTargetMet && streakInfo.nextDueDate && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-950/50 border border-emerald-700/50 text-emerald-300">
+                        Done until {formatHistoryChipDate(streakInfo.nextDueDate)}
+                      </span>
+                    )}
+                    {streakInfo.isPartiallyCompleted && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-500/60 text-amber-200">
+                        Partially completed ({streakInfo.currentPeriodCompletions}/{streakInfo.targetCount})
+                      </span>
+                    )}
+                  </div>
+
+                  {/* This Week Toggle Chips */}
+                  {liveAction.isRecurring && streakInfo.currentWeekDays.length > 0 && (
+                    <div className="grid grid-cols-7 gap-1 pt-0.5">
+                      {streakInfo.currentWeekDays.map((day) => (
+                        <button
+                          key={day.dateStr}
+                          type="button"
+                          onClick={() => {
+                            trackButtonClick('action_modal_toggle_week_day', 'action_edit_modal', {
+                              action_id: liveAction.id,
+                              date: day.dateStr,
+                            });
+                            logRecurringCompletion(liveAction.id, day.dateStr);
+                          }}
+                          title={
+                            isLiveMultiDaily
+                              ? `${day.dateStr}: ${day.count}/${streakInfo.targetCount} logged (click to adjust)`
+                              : `${day.dateStr}${day.isCompleted ? ' (click to unlog)' : ' (click to log)'}`
+                          }
+                          className={`py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer flex flex-col items-center justify-center ${
+                            day.isCompleted
+                              ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-300'
+                              : day.isPartial
+                              ? 'bg-amber-950/70 border-amber-500/60 text-amber-200'
+                              : day.isToday
+                              ? 'bg-[#1D1A15] border-[#C5A47E]/60 text-[#E5C9A3]'
+                              : 'bg-[#141414] border-[#262626] text-gray-500 hover:text-gray-300 hover:border-[#383838]'
+                          }`}
+                        >
+                          <span>{day.dayLabel}</span>
+                          <span className="text-[9px] leading-none mt-0.5 font-mono">
+                            {day.isCompleted
+                              ? isLiveMultiDaily
+                                ? `${day.count}✓`
+                                : '✓'
+                              : day.isPartial
+                              ? `${day.count}/${streakInfo.targetCount}`
+                              : '·'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Past Completion Dates List */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-gray-400 font-medium flex items-center gap-1.5">
+                        <Calendar className="w-3 h-3 text-gray-500" />
+                        <span>Past Completions ({totalHistoryCount})</span>
+                      </span>
+                      {sortedHistory.length > 14 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllHistory((prev) => !prev)}
+                          className="text-[11px] font-semibold text-[#C5A47E] hover:underline cursor-pointer"
+                        >
+                          {showAllHistory ? 'Show less' : `Show all (${sortedHistory.length})`}
+                        </button>
+                      )}
+                    </div>
+
+                    {sortedHistory.length === 0 ? (
+                      <p className="text-[11px] text-gray-500 italic bg-[#141414] border border-dashed border-[#262626] rounded-lg px-2.5 py-2">
+                        No completions logged yet. Check off this routine to start tracking history.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                        {visibleHistory.map((dateStr) => {
+                          const daysAgo = getDaysAgo(dateStr);
+                          const isToday = daysAgo === 0;
+                          const isYesterday = daysAgo === 1;
+                          const dayCount = historyDateCounts[dateStr] || 1;
+                          return (
+                            <span
+                              key={dateStr}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono border ${
+                                isToday
+                                  ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
+                                  : isYesterday
+                                  ? 'bg-[#1D1A15] border-[#4A3B28] text-[#E5C9A3]'
+                                  : 'bg-[#141414] border-[#282828] text-gray-300'
+                              }`}
+                              title={dateStr}
+                            >
+                              <span>
+                                {isToday ? 'Today · ' : isYesterday ? 'Yesterday · ' : ''}
+                                {formatHistoryChipDate(dateStr)}
+                                {dayCount > 1 ? ` ×${dayCount}` : ''}
+                              </span>
+                              {liveAction.isRecurring && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    trackButtonClick('action_modal_remove_history_date', 'action_edit_modal', {
+                                      action_id: liveAction.id,
+                                      date: dateStr,
+                                    });
+                                    logRecurringCompletion(liveAction.id, dateStr, 'remove');
+                                  }}
+                                  className="text-gray-500 hover:text-rose-400 cursor-pointer ml-0.5"
+                                  title={`Remove ${dayCount > 1 ? 'one ' : ''}completion for ${dateStr}`}
+                                  aria-label={`Remove ${dayCount > 1 ? 'one ' : ''}completion for ${dateStr}`}
+                                >
+                                  <X className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -459,18 +831,33 @@ export const ActionEditModal: React.FC<ActionEditModalProps> = ({
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
-                checked={completed}
+                ref={(el) => {
+                  if (el) {
+                    el.indeterminate = Boolean(
+                      isRecurring && liveAction.isRecurring && streakInfo.isPartiallyCompleted
+                    );
+                  }
+                }}
+                checked={isRecurring && liveAction.isRecurring ? streakInfo.isPeriodTargetMet : completed}
+                disabled={isRecurring && liveAction.isRecurring}
                 onChange={(e) => setCompleted(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-500 bg-[#141414] border-gray-600 focus:ring-0 cursor-pointer"
+                className="w-4 h-4 rounded text-emerald-500 bg-[#141414] border-gray-600 focus:ring-0 cursor-pointer disabled:opacity-70 disabled:cursor-default"
               />
               <span className="text-xs font-semibold text-gray-300">
-                Mark as Completed {action.completedAt ? `(completed at ${action.completedAt.split('T')[0]})` : ''}
+                {isRecurring && liveAction.isRecurring && streakInfo.isPartiallyCompleted
+                  ? `Partially completed (${streakInfo.currentPeriodCompletions}/${streakInfo.targetCount} ${streakInfo.periodLabel})`
+                  : isRecurring && liveAction.isRecurring && streakInfo.isPeriodTargetMet
+                  ? `Completed (${streakInfo.currentPeriodCompletions}/${streakInfo.targetCount} ${streakInfo.periodLabel})`
+                  : 'Mark as Completed'}{' '}
+                {lastCompletedInfo.label !== 'Never'
+                  ? `(last completed ${lastCompletedInfo.label}${lastCompletedInfo.detail ? ` · ${lastCompletedInfo.detail}` : ''})`
+                  : ''}
               </span>
             </label>
 
-            {action.createdAt && (
+            {liveAction.createdAt && (
               <span className="text-[11px] text-gray-500 font-mono">
-                Created: {action.createdAt}
+                Created: {liveAction.createdAt}
               </span>
             )}
           </div>

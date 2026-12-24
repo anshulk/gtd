@@ -7,6 +7,9 @@ export function registerServiceWorker() {
       navigator.serviceWorker
         .register(`${import.meta.env.BASE_URL}sw.js`)
         .then((registration) => {
+          // Promptly check for an updated Service Worker so stale caches are purged
+          registration.update().catch(() => {});
+
           // Check for service worker updates
           registration.onupdatefound = () => {
             const installingWorker = registration.installing;

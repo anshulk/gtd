@@ -16,7 +16,7 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
-      include: ['lucide-react', 'canvas-confetti'],
+      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'canvas-confetti'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

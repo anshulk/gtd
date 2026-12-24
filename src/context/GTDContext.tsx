@@ -10,8 +10,9 @@ import {
   SyncMode,
   DEFAULT_SUGGESTED_TAGS
 } from '../types/gtd';
-import { getActionStreakInfo, formatDateKey } from '../utils/streakUtils';
+import { getActionStreakInfo, formatDateKey, removeOneDateOccurrence } from '../utils/streakUtils';
 import { isProjectStalled } from '../utils/projectUtils';
+import { parseRouteFromLocation } from '../utils/routes';
 import {
   generateActionsCSV,
   generateProjectsCSV,
@@ -67,6 +68,15 @@ export interface SyncConflictNotice {
   message: string;
   remoteTime: string;
   changesCount: number;
+}
+
+export interface CompletedActionToast {
+  id: string;
+  title: string;
+  isRecurring?: boolean;
+  progressLabel?: string;
+  prevCompletedAt?: string;
+  completedDateKey?: string;
 }
 
 interface GTDContextType {
@@ -160,7 +170,7 @@ interface GTDContextType {
   updateAction: (id: string, updates: Partial<GTDAction>) => void;
   deleteAction: (id: string) => void;
   toggleActionComplete: (id: string) => void;
-  logRecurringCompletion: (id: string, dateStr?: string) => void;
+  logRecurringCompletion: (id: string, dateStr?: string, mode?: 'add' | 'remove' | 'toggle') => void;
   convertInboxItem: (
     inboxId: string, 
     conversion: {
@@ -189,6 +199,15 @@ interface GTDContextType {
 
   // Bulk / Utility Actions
   resetToDefaults: () => void;
+  clearAllData: () => void;
+  isUsingSampleData: boolean;
+  demoBannerDismissed: boolean;
+  dismissDemoBanner: () => void;
+  showFirstProjectBackupNudge: boolean;
+  dismissFirstProjectBackupNudge: () => void;
+  completedToast: CompletedActionToast | null;
+  undoCompletedAction: () => void;
+  dismissCompletedToast: () => void;
   exportData: () => void;
   importData: (jsonString: string) => boolean;
 
@@ -392,8 +411,8 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [actions, setActions] = useState<GTDAction[]>(initialData.actions);
   const [reviews, setReviews] = useState<WeeklyReviewRecord[]>(initialData.reviews);
 
-  // UI state
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  // UI state (initialize activeTab from URL hash/route so deep links render immediately)
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => parseRouteFromLocation());
   const [searchQuery, setSearchQuery] = useState('');
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
@@ -403,6 +422,24 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [clarifyModalItem, setClarifyModalItem] = useState<GTDAction | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [selectedHorizonId, setSelectedHorizonId] = useState<string | null>(null);
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gtd_demo_banner_dismissed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [showFirstProjectBackupNudge, setShowFirstProjectBackupNudge] = useState<boolean>(false);
+  const [completedToast, setCompletedToast] = useState<CompletedActionToast | null>(null);
+  const completedToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (completedToastTimerRef.current !== null) {
+        window.clearTimeout(completedToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Fresh state refs so async operations (cloud sync, background checks) never use stale closures
   const horizonItemsRef = useRef(horizonItems);
@@ -2058,6 +2095,18 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return next;
     });
 
+    if (!user?.email) {
+      let alreadySeen = false;
+      try {
+        alreadySeen = localStorage.getItem('gtd_backup_nudge_seen') === 'true';
+      } catch {
+        // Ignore storage access errors
+      }
+      if (!alreadySeen) {
+        setShowFirstProjectBackupNudge(true);
+      }
+    }
+
     return id;
   };
 
@@ -2182,33 +2231,111 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
   };
 
+  const dismissCompletedToast = useCallback(() => {
+    if (completedToastTimerRef.current !== null) {
+      window.clearTimeout(completedToastTimerRef.current);
+      completedToastTimerRef.current = null;
+    }
+    setCompletedToast(null);
+  }, []);
+
+  const showCompletedToast = useCallback((toast: CompletedActionToast) => {
+    if (completedToastTimerRef.current !== null) {
+      window.clearTimeout(completedToastTimerRef.current);
+    }
+    setCompletedToast(toast);
+    completedToastTimerRef.current = window.setTimeout(() => {
+      setCompletedToast(null);
+      completedToastTimerRef.current = null;
+    }, 5500);
+  }, []);
+
   const toggleActionComplete = (id: string) => {
     const now = new Date().toISOString();
     const todayStr = formatDateKey(new Date());
+    const target = actionsRef.current.find((a) => a.id === id);
+
+    let toastAction: CompletedActionToast | null = null;
+    let shouldDismissToast = false;
 
     setActions((prev) => {
       const next = prev.map((act) => {
         if (act.id === id) {
           if (act.isRecurring && act.recurrence) {
             const currentHistory = act.completionHistory || [];
-            const isCompletedToday = currentHistory.includes(todayStr);
-            const newHistory = isCompletedToday
-              ? currentHistory.filter((d) => d !== todayStr)
-              : [...currentHistory, todayStr];
+            const prevInfo = getActionStreakInfo(act);
+            const isMultiDaily =
+              act.recurrence.period === 'day' && (act.recurrence.targetCount || 1) > 1;
+            let newHistory: string[];
+
+            if (isMultiDaily) {
+              if (prevInfo.isPeriodTargetMet) {
+                // Undo the latest completion logged today (e.g. 3/3 -> 2/3)
+                newHistory = removeOneDateOccurrence(currentHistory, todayStr);
+                shouldDismissToast = true;
+              } else {
+                // Log one more completion today (allows multiple entries for the same date)
+                newHistory = [...currentHistory, todayStr];
+              }
+            } else if (prevInfo.isPeriodTargetMet) {
+              // Unchecking a completed target: undo today if present, otherwise undo the latest completion in the active window
+              const dateToRemove = prevInfo.completedToday
+                ? todayStr
+                : prevInfo.currentPeriodDates[0];
+              newHistory = dateToRemove
+                ? removeOneDateOccurrence(currentHistory, dateToRemove)
+                : removeOneDateOccurrence(currentHistory, todayStr);
+              shouldDismissToast = true;
+            } else {
+              // Target not yet met: log today
+              newHistory = currentHistory.includes(todayStr)
+                ? currentHistory
+                : [...currentHistory, todayStr];
+            }
 
             const streakInfo = getActionStreakInfo({ ...act, completionHistory: newHistory });
+            if (!shouldDismissToast) {
+              const targetCount = streakInfo.targetCount;
+              const doneCount = streakInfo.currentPeriodCompletions;
+              const progressLabel =
+                targetCount > 1
+                  ? streakInfo.isPeriodTargetMet
+                    ? `Completed (${doneCount}/${targetCount}${isMultiDaily ? ' today' : ''}):`
+                    : `Logged (${doneCount}/${targetCount}${isMultiDaily ? ' today' : ''}):`
+                  : streakInfo.isPeriodTargetMet
+                  ? 'Completed:'
+                  : 'Logged today:';
+              toastAction = {
+                id: act.id,
+                title: act.title,
+                isRecurring: true,
+                progressLabel,
+                completedDateKey: todayStr,
+              };
+            }
+
             return {
               ...act,
               completionHistory: newHistory,
               streakCount: streakInfo.currentStreak,
               bestStreak: Math.max(act.bestStreak || 0, streakInfo.bestStreak),
               completed: streakInfo.isPeriodTargetMet,
-              completedAt: !isCompletedToday ? now : undefined,
+              completedAt: !shouldDismissToast ? now : streakInfo.isPeriodTargetMet ? act.completedAt : undefined,
               updatedAt: now,
             };
           }
 
           const nextCompleted = !act.completed;
+          if (nextCompleted) {
+            toastAction = {
+              id: act.id,
+              title: act.title,
+              isRecurring: false,
+              prevCompletedAt: act.completedAt,
+            };
+          } else {
+            shouldDismissToast = true;
+          }
           return {
             ...act,
             completed: nextCompleted,
@@ -2221,9 +2348,54 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       syncImmediateLocalChange({ actions: next });
       return next;
     });
+
+    if (toastAction) {
+      showCompletedToast(toastAction);
+    } else if (shouldDismissToast && target && completedToast?.id === target.id) {
+      dismissCompletedToast();
+    }
   };
 
-  const logRecurringCompletion = (id: string, dateStr?: string) => {
+  const undoCompletedAction = useCallback(() => {
+    if (!completedToast) return;
+    const { id, isRecurring, prevCompletedAt, completedDateKey } = completedToast;
+    const now = new Date().toISOString();
+
+    setActions((prev) => {
+      const next = prev.map((act) => {
+        if (act.id !== id) return act;
+        if (isRecurring && act.recurrence && completedDateKey) {
+          const newHistory = removeOneDateOccurrence(act.completionHistory || [], completedDateKey);
+          const streakInfo = getActionStreakInfo({ ...act, completionHistory: newHistory });
+          return {
+            ...act,
+            completionHistory: newHistory,
+            streakCount: streakInfo.currentStreak,
+            bestStreak: Math.max(act.bestStreak || 0, streakInfo.bestStreak),
+            completed: streakInfo.isPeriodTargetMet,
+            completedAt: streakInfo.isPeriodTargetMet ? act.completedAt : undefined,
+            updatedAt: now,
+          };
+        }
+        return {
+          ...act,
+          completed: false,
+          completedAt: prevCompletedAt,
+          updatedAt: now,
+        };
+      });
+      syncImmediateLocalChange({ actions: next });
+      return next;
+    });
+
+    dismissCompletedToast();
+  }, [completedToast, dismissCompletedToast, syncImmediateLocalChange]);
+
+  const logRecurringCompletion = (
+    id: string,
+    dateStr?: string,
+    mode: 'add' | 'remove' | 'toggle' = 'toggle'
+  ) => {
     const now = new Date().toISOString();
     const targetDateStr = dateStr || formatDateKey(new Date());
 
@@ -2231,10 +2403,38 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const next = prev.map((act) => {
         if (act.id === id && act.isRecurring && act.recurrence) {
           const currentHistory = act.completionHistory || [];
-          const isDone = currentHistory.includes(targetDateStr);
-          const newHistory = isDone
-            ? currentHistory.filter((d) => d !== targetDateStr)
-            : [...currentHistory, targetDateStr];
+          const targetCount = act.recurrence.targetCount || 1;
+          const isMultiDaily = act.recurrence.period === 'day' && targetCount > 1;
+          let newHistory: string[];
+          let didAdd = false;
+
+          if (isMultiDaily) {
+            const countForDate = currentHistory.filter((d) => d === targetDateStr).length;
+            if (mode === 'add') {
+              newHistory = [...currentHistory, targetDateStr];
+              didAdd = true;
+            } else if (mode === 'remove') {
+              newHistory = removeOneDateOccurrence(currentHistory, targetDateStr);
+            } else if (countForDate < targetCount) {
+              newHistory = [...currentHistory, targetDateStr];
+              didAdd = true;
+            } else {
+              newHistory = removeOneDateOccurrence(currentHistory, targetDateStr);
+            }
+          } else {
+            const isDone = currentHistory.includes(targetDateStr);
+            if (mode === 'add') {
+              newHistory = isDone ? currentHistory : [...currentHistory, targetDateStr];
+              didAdd = !isDone;
+            } else if (mode === 'remove') {
+              newHistory = currentHistory.filter((d) => d !== targetDateStr);
+            } else {
+              newHistory = isDone
+                ? currentHistory.filter((d) => d !== targetDateStr)
+                : [...currentHistory, targetDateStr];
+              didAdd = !isDone;
+            }
+          }
 
           const streakInfo = getActionStreakInfo({ ...act, completionHistory: newHistory });
           return {
@@ -2243,7 +2443,7 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             streakCount: streakInfo.currentStreak,
             bestStreak: Math.max(act.bestStreak || 0, streakInfo.bestStreak),
             completed: streakInfo.isPeriodTargetMet,
-            completedAt: !isDone ? now : undefined,
+            completedAt: didAdd ? now : streakInfo.isPeriodTargetMet ? act.completedAt : undefined,
             updatedAt: now,
           };
         }
@@ -2337,12 +2537,44 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
   };
 
+  const dismissDemoBanner = useCallback(() => {
+    setDemoBannerDismissed(true);
+    try {
+      localStorage.setItem('gtd_demo_banner_dismissed', 'true');
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const dismissFirstProjectBackupNudge = useCallback(() => {
+    setShowFirstProjectBackupNudge(false);
+    try {
+      localStorage.setItem('gtd_backup_nudge_seen', 'true');
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
   // Reset to defaults
   const resetToDefaults = () => {
+    INITIAL_HORIZON_ITEMS.forEach((h) => tombstonesRef.current.delete(h.id));
+    INITIAL_PROJECTS.forEach((p) => tombstonesRef.current.delete(p.id));
+    INITIAL_ACTIONS.forEach((a) => tombstonesRef.current.delete(a.id));
+    INITIAL_REVIEWS.forEach((r) => tombstonesRef.current.delete(r.id));
+    saveTombstones(user?.email);
+
     setHorizonItems(INITIAL_HORIZON_ITEMS);
     setProjects(INITIAL_PROJECTS);
     setActions(INITIAL_ACTIONS);
     setReviews(INITIAL_REVIEWS);
+    setSelectedProjectId(null);
+    setSelectedHorizonId(null);
+    setDemoBannerDismissed(false);
+    try {
+      localStorage.removeItem('gtd_demo_banner_dismissed');
+    } catch {
+      // Ignore storage access errors
+    }
     localStorage.removeItem(`${storageKey}_horizons`);
     localStorage.removeItem(`${storageKey}_projects`);
     localStorage.removeItem(`${storageKey}_actions`);
@@ -2355,6 +2587,45 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       reviews: INITIAL_REVIEWS,
     });
   };
+
+  // Clear all data (start with an empty workspace)
+  const clearAllData = () => {
+    const now = Date.now();
+    horizonItemsRef.current.forEach((h) => tombstonesRef.current.set(h.id, now));
+    projectsRef.current.forEach((p) => tombstonesRef.current.set(p.id, now));
+    actionsRef.current.forEach((a) => tombstonesRef.current.set(a.id, now));
+    reviewsRef.current.forEach((r) => tombstonesRef.current.set(r.id, now));
+    saveTombstones(user?.email);
+
+    setHorizonItems([]);
+    setProjects([]);
+    setActions([]);
+    setReviews([]);
+    setSelectedProjectId(null);
+    setSelectedHorizonId(null);
+    setDemoBannerDismissed(true);
+    try {
+      localStorage.setItem('gtd_demo_banner_dismissed', 'true');
+    } catch {
+      // Ignore storage access errors
+    }
+    localStorage.setItem(`${storageKey}_template_v`, SAMPLE_TEMPLATE_VERSION);
+    syncImmediateLocalChange({
+      horizons: [],
+      projects: [],
+      actions: [],
+      reviews: [],
+    });
+  };
+
+  const isUsingSampleData = useMemo(() => {
+    return isInitialSampleDataset({
+      horizons: horizonItems,
+      projects,
+      actions,
+      reviews,
+    });
+  }, [horizonItems, projects, actions, reviews]);
 
   // Export Data
   const exportData = () => {
@@ -2545,6 +2816,15 @@ export const GTDProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         recordWeeklyReview,
         deleteReview,
         resetToDefaults,
+        clearAllData,
+        isUsingSampleData,
+        demoBannerDismissed,
+        dismissDemoBanner,
+        showFirstProjectBackupNudge,
+        dismissFirstProjectBackupNudge,
+        completedToast,
+        undoCompletedAction,
+        dismissCompletedToast,
         exportData,
         importData,
         allTags,

@@ -1,5 +1,5 @@
 // GTD App Service Worker
-const CACHE_NAME = 'gtd-app-v2';
+const CACHE_NAME = 'gtd-app-v3';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate Event - Clean Up Old Caches
+// Activate Event - Clean Up Old Caches (including any stale dev module caches)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
@@ -35,12 +35,53 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Never intercept or cache Vite dev server modules, source files, API routes, or versioned dep chunks
+function shouldBypassCache(url) {
+  const path = url.pathname;
+  if (
+    path.includes('/node_modules/') ||
+    path.startsWith('/src/') ||
+    path.includes('/src/') ||
+    path.includes('/@vite/') ||
+    path.includes('/@react-refresh') ||
+    path.includes('/@fs/') ||
+    path.includes('/@id/') ||
+    path.startsWith('/api/') ||
+    path.endsWith('.ts') ||
+    path.endsWith('.tsx') ||
+    path.endsWith('.jsx')
+  ) {
+    return true;
+  }
+  if (url.searchParams.has('v') || url.searchParams.has('t') || url.searchParams.has('import')) {
+    return true;
+  }
+  return false;
+}
+
 // Fetch Event - Network First with Cache Fallback for navigation, Stale-While-Revalidate for static assets
 self.addEventListener('fetch', (event) => {
   const request = event.request;
 
-  // Ignore non-GET or chrome-extension requests
+  // Ignore non-GET or non-http requests
   if (request.method !== 'GET' || !request.url.startsWith('http')) {
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  // Only handle same-origin requests so third-party APIs/analytics are never cached
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Bypass dev modules, source files, and API requests to prevent stale chunk/React mismatches
+  if (shouldBypassCache(url)) {
     return;
   }
 
@@ -64,7 +105,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets: cache-first or stale-while-revalidate
+  // Static assets: cache-first with background refresh
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)

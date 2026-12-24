@@ -24,6 +24,7 @@ import {
   X,
   FolderKanban,
   CheckSquare,
+  Minus,
   Tag
 } from 'lucide-react';
 import { useGTD } from '../context/GTDContext';
@@ -35,7 +36,7 @@ import { TagInput } from './TagInput';
 import { trackButtonClick, trackFilterChange, trackSubView } from '../services/analytics';
 
 interface NextActionsViewProps {
-  initialSubTab?: 'actions' | 'inbox' | 'waiting' | 'someday';
+  initialSubTab?: 'actions' | 'inbox' | 'waiting' | 'someday' | 'done';
 }
 
 export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab = 'actions' }) => {
@@ -55,7 +56,7 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
     setQuickCaptureOpen,
   } = useGTD();
 
-  const [subTab, setSubTab] = useState<'actions' | 'inbox' | 'waiting' | 'someday'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'actions' | 'inbox' | 'waiting' | 'someday' | 'done'>(initialSubTab);
   const [editingAction, setEditingAction] = useState<GTDAction | null>(null);
 
   useEffect(() => {
@@ -276,7 +277,12 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
     const isNotesOpen = expandedNotes[action.id];
     const streakInfo = action.isRecurring ? getActionStreakInfo(action) : null;
     const isCompletedToday = Boolean(streakInfo?.completedToday);
-    const isActionDone = action.isRecurring ? isCompletedToday : Boolean(action.completed);
+    const isTargetMet = Boolean(streakInfo?.isPeriodTargetMet);
+    const isPartial = Boolean(streakInfo?.isPartiallyCompleted);
+    const isMultiDaily = Boolean(
+      streakInfo && streakInfo.period === 'day' && streakInfo.targetCount > 1
+    );
+    const isActionDone = action.isRecurring ? isTargetMet : Boolean(action.completed);
 
     return (
       <div
@@ -285,7 +291,11 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
           action.completed && !action.isRecurring
             ? 'border-[#202020] bg-[#111111]/80 opacity-70'
             : action.isRecurring
-            ? 'border-amber-900/30 hover:border-amber-700/40 bg-[#161616]'
+            ? isTargetMet
+              ? 'border-emerald-900/35 bg-[#141614] opacity-85'
+              : isPartial
+              ? 'border-amber-600/50 hover:border-amber-500/70 bg-[#191612]'
+              : 'border-amber-900/30 hover:border-amber-700/40 bg-[#161616]'
             : 'border-[#242424] hover:border-[#383838]'
         }`}
       >
@@ -294,22 +304,57 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
             <button
               type="button"
               onClick={() => toggleActionComplete(action.id)}
-              className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
-                isActionDone
-                  ? 'bg-[#C5A47E] border-[#C5A47E] text-black'
-                  : 'border-neutral-600 hover:border-[#C5A47E] text-transparent hover:text-[#C5A47E]'
-              }`}
+              className="p-2 -m-2 sm:p-1 sm:-m-1 mt-[-6px] sm:mt-[-2px] flex items-center justify-center shrink-0 cursor-pointer group/check"
+              aria-label={
+                action.isRecurring && streakInfo
+                  ? isTargetMet
+                    ? isMultiDaily
+                      ? `Completed ${streakInfo.currentPeriodCompletions}/${streakInfo.targetCount} today (click to undo one)`
+                      : isCompletedToday
+                      ? 'Completed today (click to undo)'
+                      : 'Target met (click to undo last completion)'
+                    : isPartial
+                    ? `Partially completed ${streakInfo.currentPeriodCompletions}/${streakInfo.targetCount} ${streakInfo.periodLabel} (click to log another)`
+                    : isMultiDaily
+                    ? `Log completion 1/${streakInfo.targetCount} today`
+                    : 'Mark complete today'
+                  : action.completed
+                  ? 'Mark incomplete'
+                  : 'Mark complete'
+              }
               title={
-                action.isRecurring
-                  ? isCompletedToday
-                    ? 'Completed today (click to undo)'
+                action.isRecurring && streakInfo
+                  ? isTargetMet
+                    ? isMultiDaily
+                      ? `Completed (${streakInfo.currentPeriodCompletions}/${streakInfo.targetCount} today) · click to undo one`
+                      : isCompletedToday
+                      ? 'Completed today (click to undo)'
+                      : `Target met${streakInfo.nextDueDate ? ` · due again ${streakInfo.nextDueDate}` : ''} (click to undo)`
+                    : isPartial
+                    ? `Partially completed (${streakInfo.currentPeriodCompletions}/${streakInfo.targetCount} ${streakInfo.periodLabel}) · click to log another`
+                    : isMultiDaily
+                    ? `Log completion (1/${streakInfo.targetCount} today)`
                     : 'Mark complete today'
                   : action.completed
                   ? 'Mark incomplete'
                   : 'Mark complete'
               }
             >
-              <Check className="w-3.5 h-3.5" />
+              <span
+                className={`w-6 h-6 sm:w-5 sm:h-5 rounded-md border flex items-center justify-center transition-colors ${
+                  isActionDone
+                    ? 'bg-[#C5A47E] border-[#C5A47E] text-black'
+                    : isPartial
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                    : 'border-neutral-600 group-hover/check:border-[#C5A47E] text-transparent group-hover/check:text-[#C5A47E]'
+                }`}
+              >
+                {isPartial ? (
+                  <Minus className="w-3.5 h-3.5 stroke-[3]" />
+                ) : (
+                  <Check className="w-3.5 h-3.5" />
+                )}
+              </span>
             </button>
 
             <div className="space-y-1.5 flex-1 min-w-0">
@@ -318,6 +363,8 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
                 className={`text-sm font-semibold leading-snug cursor-pointer transition-colors hover:text-[#C5A47E] break-words ${
                   action.completed && !action.isRecurring
                     ? 'line-through text-gray-500'
+                    : isActionDone
+                    ? 'text-gray-400'
                     : 'text-gray-200'
                 }`}
               >
@@ -443,6 +490,17 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
     return actions.filter((a) => a.type === 'someday-maybe' && !a.completed);
   }, [actions]);
 
+  // Completed (Done) items, sorted most recently completed first
+  const doneItems = useMemo(() => {
+    return actions
+      .filter((a) => a.completed && !a.isRecurring)
+      .sort((a, b) => {
+        const timeA = new Date(a.completedAt || a.updatedAt || a.createdAt || 0).getTime();
+        const timeB = new Date(b.completedAt || b.updatedAt || b.createdAt || 0).getTime();
+        return timeB - timeA;
+      });
+  }, [actions]);
+
   return (
     <div className="space-y-8 pb-16">
       
@@ -563,6 +621,27 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
               subTab === 'someday' ? 'bg-black/30 text-black' : 'bg-[#282828] text-gray-400'
             }`}>
               {somedayItems.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
+              trackButtonClick('actions_subtab_done', 'actions_navigation');
+              setSubTab('done');
+              setActiveTab('done');
+            }}
+            className={`px-3.5 py-2 rounded-xl font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              subTab === 'done'
+                ? 'bg-[#C5A47E] text-black font-bold shadow-xs'
+                : 'bg-[#1E1E1E] text-gray-400 hover:bg-[#282828] hover:text-gray-200 border border-[#262626]'
+            }`}
+          >
+            <CheckSquare className="w-4 h-4" />
+            <span>Done</span>
+            <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+              subTab === 'done' ? 'bg-black/30 text-black' : 'bg-[#282828] text-gray-400'
+            }`}>
+              {doneItems.length}
             </span>
           </button>
         </div>
@@ -1518,6 +1597,125 @@ export const NextActionsView: React.FC<NextActionsViewProps> = ({ initialSubTab 
                   </div>
                 </div>
               ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Done / Completed Actions Tab */}
+      {subTab === 'done' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white font-serif flex items-center gap-2">
+                <CheckSquare className="w-4 h-4 text-emerald-400" />
+                <span>Completed Items ({doneItems.length})</span>
+              </h2>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Restore any item you checked off by mistake, or remove it permanently.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {doneItems.length === 0 ? (
+              <div className="bg-[#141414] border border-dashed border-[#2A2A2A] rounded-2xl p-10 text-center">
+                <CheckCircle2 className="w-8 h-8 text-gray-600 mx-auto mb-2" />
+                <h3 className="text-sm font-bold text-gray-300 font-serif">
+                  No completed items yet
+                </h3>
+                <p className="text-xs text-gray-500 mt-1">
+                  Tasks you mark complete will appear here so you can review or undo them anytime.
+                </p>
+              </div>
+            ) : (
+              doneItems.map((item) => {
+                const project = item.projectId ? projects.find((p) => p.id === item.projectId) : undefined;
+                const completedLabel = item.completedAt
+                  ? new Date(item.completedAt).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                    })
+                  : null;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-[#141414] hover:bg-[#181818] border border-[#242424] rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          trackButtonClick('done_tab_restore_checkbox', 'actions_done_tab', { action_id: item.id });
+                          toggleActionComplete(item.id);
+                        }}
+                        className="p-2 -m-2 sm:p-1 sm:-m-1 flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label={`Restore ${item.title}`}
+                        title="Restore / mark incomplete"
+                      >
+                        <span className="w-6 h-6 sm:w-5 sm:h-5 rounded-md bg-emerald-600/90 hover:bg-[#C5A47E] border border-emerald-500/80 hover:border-[#C5A47E] text-black flex items-center justify-center transition-colors">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        </span>
+                      </button>
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-sm font-medium text-gray-300 line-through decoration-gray-500 break-words">
+                          {item.title}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+                          {completedLabel && (
+                            <span className="font-mono text-emerald-400/90">
+                              Done {completedLabel}
+                            </span>
+                          )}
+                          {item.type && item.type !== 'action' && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#1E1E1E] border border-[#2C2C2C] text-gray-400 capitalize">
+                              {item.type.replace('-', ' ')}
+                            </span>
+                          )}
+                          {project && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedProjectId(project.id)}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-950/30 border border-amber-900/40 text-amber-300/90 hover:text-amber-200 cursor-pointer transition-colors"
+                            >
+                              <Briefcase className="w-3 h-3" />
+                              <span className="truncate max-w-[180px]">{project.title}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          trackButtonClick('done_tab_restore_button', 'actions_done_tab', { action_id: item.id });
+                          toggleActionComplete(item.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1E1E1E] hover:bg-[#282828] border border-[#2E2E2E] hover:border-[#C5A47E]/50 text-xs font-semibold text-gray-200 hover:text-[#C5A47E] transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          trackButtonClick('done_tab_delete_button', 'actions_done_tab', { action_id: item.id });
+                          deleteAction(item.id);
+                        }}
+                        className="p-1.5 text-gray-500 hover:text-rose-400 rounded-lg transition-colors cursor-pointer"
+                        title="Delete permanently"
+                        aria-label={`Delete ${item.title}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
